@@ -4,6 +4,25 @@ A release is a push to `main` that changes `VERSION` to a version with no tag ye
 release build, tags the commit `vX.Y.Z` and publishes the GitHub Release with that version's notes,
 taken from its section below. Add the section in the same pull request as the `VERSION` change.
 
+## 0.6.0
+
+MOPE-1 for the M-VAVE SMK-37, and every control on it has a job.
+
+- **A second keyboard.** There are packages for the SMK-37 Pro, the SMK-37 Elite and the MKE-P37. It
+  hasn't been tried on the hardware yet: read docs/SMK37.md and back up the keyboard's flash first.
+- **Drums on the pads.** The top row plays the band's kick, snare, clap, hat, open hat and tick by
+  hand, over the beat, and each pad flashes when the band hits it too. Hold the last two to make the
+  drums (**BREAK**) or the bass (**NO BASS**) go quiet.
+- **Punches on the pads.** The bottom row holds HALF, DOUBLE, STOP, REVERSE, REPEAT, GATE, CRUSH and
+  WOBBLE. Press harder for MORE, and hold > for TWIST.
+- **Faders for the mix.** The faders set the voices, the drums, the bass and the room. With FADER BANK
+  they set the macros instead. A fader waits until you move it past the sound's current value, so
+  nothing jumps.
+- **All 37 keys play, with velocity.** The wheels bend and add vibrato, and < > step through a
+  drawer's pages.
+- **The installer checks the model** when it finishes a write that was cut off, so a file for the
+  other keyboard is refused.
+
 ## 0.5.0
 
 Four macros, three new effects and a bank that shows what the engine can do.

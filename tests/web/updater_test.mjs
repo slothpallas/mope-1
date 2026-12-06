@@ -27,6 +27,14 @@ dev2.boot("ota-FM-1_900", "Felucca Update");
 const t0 = Date.now();
 ok(await new Updater(dev2.access).resume(image) === false && Date.now() - t0 < 6000, "unplugged during the write: stops at once");
 
+const dev5 = new FakeFM1(image);
+dev5.boot("ota-SMK-37 Elite_900", "Felucca Update");
+const e5 = await new Updater(dev5.access).resume(image, () => {}, "FM-1_6673").then(() => null, (x) => x);
+ok(e5 && e5.code === "model" && dev5.served === 0, "an SMK-37 in update mode, an FM-1 file: 'model', nothing written");
+const dev6 = new FakeFM1(image, { after: "SMK-37 Elite_6673" });
+dev6.boot("ota-SMK-37 Elite_900", "Felucca Update");
+ok(await new Updater(dev6.access).resume(image, () => {}, "SMK-37 Elite_6673") === true, "an SMK-37 in update mode, its own file: written");
+
 const dev3 = new FakeFM1(image, { unplugAfter: 2 });
 const e = await new Updater(dev3.access).install(image, "FM-1_6673").then(() => null, (x) => x);
 ok(e && e.code === "lost", "unplugged in step 1: 'lost', nothing written");

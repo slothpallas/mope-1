@@ -118,7 +118,7 @@ export class Updater {
     const outs = [...this.access.outputs.values()];
     for (const input of this.access.inputs.values()) {
       if (input.state === "disconnected") continue;
-      if (!/fm-1|felucca|ota|composite|sinco|usb-midi/i.test(input.name || "")) continue;   // never probe other gear
+      if (!/fm-1|felucca|ota|composite|sinco|usb-midi|smk|mke|m-vave/i.test(input.name || "")) continue;   // never probe other gear
       const output = outs.find((o) => o.name === input.name) || (outs.length === 1 ? outs[0] : null);
       if (!output) continue;
       try { await input.open(); await output.open(); } catch (_) { continue; }
@@ -208,9 +208,13 @@ export class Updater {
   }
 
   // resume: the device is already in update mode (loader) -> true when the write finished
-  async resume(image, onStep) {
+  async resume(image, onStep, product) {
     const ota = await this.find(IS_OTA);
     if (!ota) return false;
+    if (product && ota.id.model.replace(/^ota-/i, "") !== product.split("_")[0]) {   // (an SMK-37's loader, an FM-1 file)
+      ota.link.close();
+      throw fail("model", `the device is ${ota.id.text}, the package is for ${product}`);
+    }
     return (await this.write(ota, image, onStep || (() => {}))).finished;
   }
 }

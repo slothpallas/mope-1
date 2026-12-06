@@ -230,8 +230,8 @@ jobs:
                   --jq '.[] | select(.isDraft | not) | .tagName' | grep -E '^v[0-9]+\.[0-9]+' | sort -V | tail -1)
           if [ -z "$tag" ]; then echo "no release yet: the installer offers a file chooser only"; exit 0; fi
           mkdir -p site/firmware
-          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern 'mope-*.fwsc' --dir site/firmware
-          file=$(cd site/firmware && ls mope-*.fwsc | head -1)
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern 'mope-[0-9]*.fwsc' --dir site/firmware
+          file=$(cd site/firmware && ls mope-[0-9]*.fwsc | head -1)   # (the FM-1's: the SMK-37's are by file)
           python3 - "$tag" "$file" <<'PY'
           import json, sys
           sys.path.insert(0, "tools")
@@ -274,4 +274,5 @@ jobs:
             awk -v v="$VER" '$0 == "## " v {f = 1; next} /^## / {f = 0} f' CHANGELOG.md | sed '/./,$!d'
             echo; sed "s/VERSION/$VER/g" .github/release-notes.md; } > notes.md
           gh release create "v$VER" --target "$GITHUB_SHA" --title "MOPE-1 $VER (beta)" --notes-file notes.md \
-            --prerelease dist/mope-firmware/mope-"$VER".fwsc dist/MOPE-1-web/MOPE-1.html
+            --prerelease dist/mope-firmware/mope-"$VER".fwsc dist/mope-smk37-firmware/mope-smk37*-"$VER".fwsc \
+            dist/MOPE-1-web/MOPE-1.html
