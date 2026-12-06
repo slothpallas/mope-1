@@ -1429,7 +1429,7 @@ static struct {
     int16_t bend;
     uint8_t mod;
     uint32_t tel_n[4];                 /* the band's hits seen (kick, snare, hat, perc) */
-} smk;
+} smk OM_POOL;                                      /* (data RAM is full: the pool, cleared by smk_init) */
 
 static void smk_init(void)
 {
