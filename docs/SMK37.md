@@ -4,8 +4,8 @@ The SMK-37 (Pro, Elite, and the MKE-P37 it is sold as elsewhere) has the FM-1's 
 runs on it whole: the blob, the band, the presets. It also gets the SMK-37's extra controls, and every one
 of them has a job.
 
-**Untested on hardware so far.** No one has run MOPE-1 on an SMK-37 yet. Make the backup below before
-anything else.
+**Tried on an SMK-37 Elite:** every control works. The Pro and the MKE-P37 are the same hardware, but no
+one has tried them yet. Make the backup below before anything else.
 
 ## The controls
 

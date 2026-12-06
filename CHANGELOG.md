@@ -8,8 +8,9 @@ taken from its section below. Add the section in the same pull request as the `V
 
 MOPE-1 for the M-VAVE SMK-37, and every control on it has a job.
 
-- **A second keyboard.** There are packages for the SMK-37 Pro, the SMK-37 Elite and the MKE-P37. It
-  hasn't been tried on the hardware yet: read docs/SMK37.md and back up the keyboard's flash first.
+- **A second keyboard.** There are packages for the SMK-37 Pro, the SMK-37 Elite and the MKE-P37. Tried
+  on an Elite, where every control works; the Pro and MKE-P37 are the same hardware but not yet tried.
+  Read docs/SMK37.md and back up the keyboard's flash first.
 - **Drums on the pads.** The top row plays the band's kick, snare, clap, hat, open hat and tick by
   hand, over the beat, and each pad flashes when the band hits it too. Hold the last two to make the
   drums (**BREAK**) or the bass (**NO BASS**) go quiet.

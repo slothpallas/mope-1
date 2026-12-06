@@ -252,8 +252,8 @@ The package identity is `FM-1_6673` ("MOPE" on a phone keypad) followed by the v
 ### On the M-VAVE SMK-37
 
 MOPE-1 also runs on the SMK-37 (Pro, Elite, MKE-P37). There the pads play the drums and the punches, the
-faders set the mix or the macros, and the wheels and all 37 keys play. It hasn't been tried on the
-hardware yet: read [docs/SMK37.md](docs/SMK37.md), and make the backup it describes, before installing.
+faders set the mix or the macros, and the wheels and all 37 keys play. Tried on an Elite (the Pro
+and MKE-P37 not yet): read [docs/SMK37.md](docs/SMK37.md), and make the backup it describes, before installing.
 
 ## Licence
 
