@@ -1049,7 +1049,11 @@ static void key_down(int k)
     }
     ui.key_note[k] = (uint8_t)n;
     ui.step_note = ui.cur_note = (uint8_t)n;             /* (a new step gets the last note you played: SEQ's cursor on it) */
+#if BOARD_SMK37
+    play(n, plat_key_vel(k));                            /* (the SMK's keys have velocity) */
+#else
     play(n, 100);
+#endif
 }
 static void key_up(int k)
 {
@@ -1394,12 +1398,239 @@ static void midi_in(void)
     }
 }
 
+
+#if BOARD_SMK37
+/* ---------------------------------------------------------- the SMK-37 --- */
+/* The SMK-37's own controls, over the FM-1's (its 27 middle keys, buttons and knobs work as on the FM-1):
+ *   the top row of pads: the band's drums by hand (kick, snare, clap, hat, open hat, perc), the last two held:
+ *     the drums, the bass quiet while held (a break);
+ *   the bottom row: the punches, held (HALF DOUBLE STOP REVERSE REPEAT GATE CRUSH WOBBLE; KNOB BANK held as a pad
+ *     goes down: GRAIN SWEEP WASH on the first three), pressed harder: MORE, > held: TWIST;
+ *   the faders: the mix (the voices, the drums, the bass, the room); FADER BANK: the macros (EYES BITE NERVES
+ *     ROOM). A fader takes over only once it passes where the sound is (nothing jumps);
+ *   the wheels: bend and the mod wheel; the outer ten keys: more notes, with velocity; < and >: a drawer's pages. */
+enum { SMK_PAD_DRUMS = 6, SMK_PAD_BREAK = 6, SMK_PAD_NOBASS = 7, SMK_PAD_PU0 = 8 };
+static const int8_t SMK_PAD_PU[2][8] = {{PU_HALF, PU_DOUBLE, PU_STOP, PU_REVERSE, PU_REPEAT, PU_GATE, PU_CRUSH, PU_WOBBLE},
+                                        {PU_GRAIN, PU_SWEEP, PU_WASH, PU_REVERSE, PU_REPEAT, PU_GATE, PU_CRUSH, PU_WOBBLE}};
+static const char *const SMK_DRUM_SAID[SMK_PAD_DRUMS] = {"KICK.", "SNARE.", "CLAP.", "HAT.", "OPEN HAT.", "TICK."};
+static const uint8_t SMK_FADER_PAR[2][NFADERS] = {{P_SYNTH, P_DRUMS, P_BASS, P_REVERB}, {P_MEYES, P_MBITE, P_MNERVE, P_MROOM}};
+static const char *const SMK_FADER_SAID[2][NFADERS] = {{"THE VOICES.", "THE DRUMS.", "THE BASS.", "THE ROOM."},
+                                                       {"EYES.", "BITE.", "NERVES.", "ROOM."}};
+static struct {
+    int8_t pad_pu[NPADS];              /* the punch a bottom pad started, -1 none */
+    uint8_t pad_mods[NPADS];           /* ...and the PM_* it was last sent with */
+    uint8_t pad_flash[NPADS];          /* a hit's glow, fading */
+    uint8_t pad_down[NPADS];
+    uint8_t fbank;                     /* 0 the mix, 1 the macros */
+    uint8_t armed[NFADERS];            /* the fader has met the sound: it sets it */
+    int16_t fset[NFADERS];             /* what it set last (another change: it must meet it again) */
+    int8_t flast[NFADERS];
+    uint8_t outer_note[NKEYS_SMK];
+    int16_t bend;
+    uint8_t mod;
+    uint32_t tel_n[4];                 /* the band's hits seen (kick, snare, hat, perc) */
+} smk;
+
+static void smk_init(void)
+{
+    int i;
+    memset(&smk, 0, sizeof smk);
+    for (i = 0; i < NPADS; i++)
+        smk.pad_pu[i] = -1;
+    for (i = 0; i < NFADERS; i++)
+        smk.flast[i] = -1;
+}
+
+static int smk_twist(void) { return ui.btn >> BX_RIGHT & 1u; }
+static void smk_pad(int pad, int vel)
+{
+    if (pad < SMK_PAD_PU0) {                             /* the top row: the drums */
+        smk.pad_down[pad] = vel > 0;
+        if (pad < SMK_PAD_DRUMS) {
+            if (vel > 0) {
+                sy_hit(SY_TR_KICK + pad, vel);
+                smk.pad_flash[pad] = 255;
+            }
+            return;
+        }
+        ui.mute = (uint8_t)((ui.mute & ~(SY_MUTE_DRUMS | SY_MUTE_BASS)) |
+                            (smk.pad_down[SMK_PAD_BREAK] ? SY_MUTE_DRUMS : 0) | (smk.pad_down[SMK_PAD_NOBASS] ? SY_MUTE_BASS : 0));
+        sy_mute(ui.mute);
+        if (vel > 0)
+            ui_caption(pad == SMK_PAD_BREAK ? "BREAK." : "NO BASS.", 700u);
+        return;
+    }
+    if (vel > 0) {                                       /* the bottom row: a punch while held */
+        const int fx = SMK_PAD_PU[(ui.btn >> BX_KBANK & 1u) && pad - SMK_PAD_PU0 < 3][pad - SMK_PAD_PU0];
+        smk.pad_pu[pad] = (int8_t)fx;
+        smk.pad_mods[pad] = (uint8_t)(smk_twist() ? PM_TWIST : 0);
+        ui.pk_fx = (int8_t)fx;
+        sy_punch(fx, 1 + smk.pad_mods[pad]);
+        ui_caption(PUNCH_SAID[fx], 900u);
+    } else if (smk.pad_pu[pad] >= 0) {
+        sy_punch(smk.pad_pu[pad], 0);
+        smk.pad_pu[pad] = -1;
+    }
+}
+
+static void smk_punch_mods(void)                         /* pressed harder: MORE; > held: TWIST */
+{
+    int p;
+    for (p = SMK_PAD_PU0; p < NPADS; p++)
+        if (smk.pad_pu[p] >= 0) {
+            const int pr = plat_pad_press(p), was = smk.pad_mods[p] & PM_MORE;
+            const int more = pr >= 80 || (was && pr >= 60);   /* (a little hysteresis) */
+            const uint8_t m = (uint8_t)((more ? PM_MORE : 0) | (smk_twist() ? PM_TWIST : 0));
+            if (m != smk.pad_mods[p]) {
+                smk.pad_mods[p] = m;
+                sy_punch(smk.pad_pu[p], 1 + m);
+                ui_caption(punch_mod_said(smk.pad_pu[p], m), 900u);
+            }
+        }
+}
+
+static void smk_faders(void)
+{
+    int i;
+    for (i = 0; i < NFADERS; i++) {
+        const int v = plat_fader(i), par = SMK_FADER_PAR[smk.fbank][i];
+        const sy_param_t *pi = sy_param_info(par);
+        int want, t;
+        if (v < 0)
+            continue;
+        if (smk.flast[i] < 0) {                          /* (the first reading: where it stands, nothing set) */
+            smk.flast[i] = (int8_t)v;
+            continue;
+        }
+        if (smk.armed[i] && proj.par[par] != smk.fset[i])
+            smk.armed[i] = 0;                            /* changed elsewhere (a knob, a preset): meet it again */
+        if (v == smk.flast[i])
+            continue;
+        t = (proj.par[par] - pi->lo) * 127 / (pi->hi - pi->lo > 0 ? pi->hi - pi->lo : 1);
+        if (!smk.armed[i] && ((smk.flast[i] - t) * (v - t) <= 0 || (v - t) * (v - t) <= 4))
+            smk.armed[i] = 1;                            /* it passed where the sound is: it takes over */
+        smk.flast[i] = (int8_t)v;
+        if (!smk.armed[i]) {
+            ui_caption(v < t ? "HIGHER, TO MEET IT." : "LOWER, TO MEET IT.", 600u);
+            continue;
+        }
+        want = pi->lo + (v * (pi->hi - pi->lo) + 63) / 127;
+        knob_set(par, want);
+        smk.fset[i] = proj.par[par];
+        if (!ui.latch) {                                 /* the mixer's or the macros' drawer, a moment */
+            set_page(smk.fbank ? PG_MACRO : PG_MIX);
+            ui.touched = (int8_t)(smk.fbank ? i : -1);
+        }
+        ui.panel = 1;
+        ui.page_until = plat_ms() + STAY_MS;
+        ui_caption(SMK_FADER_SAID[smk.fbank][i], 600u);
+        ui.act_t = plat_ms();
+    }
+}
+
+static void smk_page_step(int dir)                       /* < >: the open drawer's next or previous page */
+{
+    int pg = -1, i;
+    if (!ui.panel || PAGE_BTN[ui.page] == B_NONE)
+        return;
+    if (dir > 0)
+        pg = PAGE_AGAIN[ui.page];
+    else
+        for (i = 0; i < NPAGES; i++)
+            if (PAGE_AGAIN[i] == ui.page)
+                pg = i;
+    if (pg < 0)
+        return;
+    set_page(pg);
+    ui.page_until = plat_ms() + STAY_MS;
+}
+
+static void smk_input(uint32_t pressed)
+{
+    int ev, i;
+    if (pressed >> BX_FBANK & 1u) {
+        smk.fbank ^= 1u;
+        for (i = 0; i < NFADERS; i++)
+            smk.armed[i] = 0;
+        ui_caption(smk.fbank ? "FADERS: EYES BITE NERVES ROOM." : "FADERS: THE MIX.", 1200u);
+    }
+    if ((pressed >> BX_LEFT & 1u))
+        smk_page_step(-1);
+    if ((pressed >> BX_RIGHT & 1u)) {
+        int held = 0;
+        for (i = SMK_PAD_PU0; i < NPADS; i++)
+            held |= smk.pad_pu[i] >= 0;
+        if (!held)                                       /* (punching, > is TWIST) */
+            smk_page_step(1);
+    }
+    while ((ev = plat_pad_event()) >= 0) {
+        smk_pad(ev >> 8 & 15, ev & 0xFF);
+        ui.act_t = plat_ms();
+    }
+    smk_punch_mods();
+    while ((ev = plat_key_event()) >= 0) {               /* the outer ten keys: more notes (F3 is keybed key 5) */
+        const int k = ev >> 8, vel = ev & 0xFF;
+        if (k >= NKEYS_SMK)
+            continue;
+        if (vel) {
+            int n = KEY0_NOTE + k - 5 + 12 * proj.par[P_OCTAVE];
+            n = n < 0 ? 0 : n > 127 ? 127 : n;
+            smk.outer_note[k] = (uint8_t)n;
+            play(n, vel);
+        } else {
+            stop(smk.outer_note[k]);
+        }
+        ui.act_t = plat_ms();
+    }
+    smk_faders();
+    {
+        const int b = plat_bend(), m = plat_modwheel();
+        if (b != smk.bend) {
+            smk.bend = (int16_t)b;
+            sy_bend(b);
+        }
+        if (m != smk.mod) {
+            smk.mod = (uint8_t)m;
+            sy_mod(m);
+        }
+    }
+}
+
+/* the pads' colours: the drums a cold glow that flares on each hit (the band's too), BREAK / NO BASS lit while
+ * held; the punches dim, bright while held (warm: they hurt) */
+static void smk_leds(void)
+{
+    static const uint32_t TEL_PAD[4] = {0, 1, 3, 5};
+    const uint32_t tel[4] = {sy_tel.kick_n, sy_tel.snare_n, sy_tel.hat_n, sy_tel.perc_n};
+    uint32_t rgb[NPADS];
+    int i;
+    for (i = 0; i < 4; i++)
+        if (tel[i] != smk.tel_n[i]) {
+            smk.tel_n[i] = tel[i];
+            smk.pad_flash[TEL_PAD[i]] = smk.pad_flash[TEL_PAD[i]] > 160 ? smk.pad_flash[TEL_PAD[i]] : 160;
+        }
+    for (i = 0; i < SMK_PAD_DRUMS; i++) {
+        const uint32_t f = smk.pad_flash[i];
+        rgb[i] = (4u + f / 8u) << 16 | (6u + f / 6u) << 8 | (12u + f / 3u);
+        smk.pad_flash[i] = (uint8_t)(f > 24u ? f - 24u : 0u);
+    }
+    for (i = SMK_PAD_DRUMS; i < SMK_PAD_PU0; i++)
+        rgb[i] = smk.pad_down[i] ? 0x305078u : 0x02040Au;
+    for (i = SMK_PAD_PU0; i < NPADS; i++)
+        rgb[i] = smk.pad_pu[i] >= 0 ? ((smk.pad_mods[i] & PM_MORE) ? 0xA03010u : 0x602008u) : 0x0A0402u;
+    plat_pad_leds(rgb);
+}
+#endif
+
 static void input(void)
 {
     uint32_t btn = plat_buttons(), keys = plat_keys(), ch, i;
     int32_t e;
     ch = btn ^ ui.btn;
     ui.btn = btn;
+#if BOARD_SMK37
+    smk_input(ch & btn);
+#endif
     for (i = 0; i < NB; i++) {
         uint32_t m = 1u << i;
         if (!(ch & m))
@@ -1543,6 +1774,11 @@ static void leds(void)
         b |= 1u << B_REC;                                /* recording: lit; counting in: blinking */
     if (ui.arp)
         b |= 1u << B_ARP;
+#if BOARD_SMK37
+    if (smk.fbank)
+        b |= 1u << BX_FBANK;                             /* the faders on the macros: FADER BANK lit */
+    smk_leds();
+#endif
     if (step_mode() && proj.par[P_LOOPBARS] > 0)        /* the steps: OCT- / OCT+ go through the bars */
         b |= 1u << B_OCTDN | 1u << B_OCTUP;
     else if (proj.par[P_OCTAVE] != 0)                    /* up or down an octave or more: that way lit */
@@ -1597,6 +1833,9 @@ static void autosave(void)
 void ui_init(void)
 {
     memset(&ui, 0, sizeof ui);
+#if BOARD_SMK37
+    smk_init();
+#endif
     memset(&ck, 0, sizeof ck);
     sy_midi_out = plat_midi_out;                         /* (the band's notes and the clock, from the engine) */
     ui.touched = -1;

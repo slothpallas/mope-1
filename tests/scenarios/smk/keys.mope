@@ -1,0 +1,38 @@
+# SMK-37, the keys and wheels: the 27 middle keys play as on the FM-1, with velocity; the outer ten (keybed
+# 0..4 below F3, 32..36 above G5) play more notes; the wheels bend and add vibrato; < > step a drawer's pages.
+wait 400
+# the middle keys, soft and hard
+keyvel 0 20
+key 0 down
+wait 100
+expect voices 1
+key 0 up
+wait 400
+# the outer keys: below and above, held together, then let go: nothing left ringing
+outer 0 100
+outer 36 60
+wait 100
+expect voices 2
+expect gates 2
+shot 00_outer.png
+outer 0 up
+outer 36 up
+wait 600
+expect gates 0
+# the wheels (no crash, the note keeps sounding)
+key 12 down
+wheel bend 8191
+wheel mod 127
+wait 200
+expect voices 1
+wheel bend 0
+wheel mod 0
+key 12 up
+wait 300
+# < >: a drawer's pages (SEL's walls, then its next page and back)
+tap SEL
+expect page 5
+tap >
+expect page 4
+tap <
+expect page 5

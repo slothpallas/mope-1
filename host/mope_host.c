@@ -92,6 +92,24 @@ void plat_leds(uint32_t b, uint32_t k, uint32_t d)
     dim_keys = d & ~k;                           /* (a lit key is lit, not dim: plat_fm1.c) */
 }
 
+#if BOARD_SMK37
+/* the SMK-37's extras, fed by the script (pad, padpress, outer, fader, wheel; KBANK FBANK < > as buttons) */
+#define SQ 64
+static int pad_q[SQ], key_q[SQ];
+static uint32_t pq_w, pq_r, kq_w, kq_r;
+static int pad_pr[NPADS], fader_v[NFADERS] = {-1, -1, -1, -1}, bend_v, mod_v, key_vel_v[NKEYS] = {0};
+static uint32_t pad_rgb[NPADS];
+int plat_pad_event(void) { return pq_r != pq_w ? pad_q[pq_r++ % SQ] : -1; }
+int plat_pad_press(int pad) { return pad_pr[pad & 15]; }
+int plat_key_event(void) { return kq_r != kq_w ? key_q[kq_r++ % SQ] : -1; }
+int plat_key_vel(int k) { return k >= 0 && k < NKEYS && key_vel_v[k] ? key_vel_v[k] : 100; }
+int plat_fader(int i) { return fader_v[i & 3]; }
+int plat_bend(void) { return bend_v; }
+int plat_modwheel(void) { return mod_v; }
+int plat_pedal(void) { return 0; }
+void plat_pad_leds(const uint32_t *rgb) { memcpy(pad_rgb, rgb, sizeof pad_rgb); }
+#endif
+
 #define MQ 256
 static uint32_t min_q[MQ], mi_w, mi_r;
 static FILE *midi_log;
@@ -360,8 +378,17 @@ static void run_ms(uint32_t ms)
 }
 
 /* ---------------------------------------------------------- script --- */
-static const char *const BTN_N[NB] = {"FX", "SEL", "ENV", "LFO", "EDIT", "GLO", "HOME", "SAVE", "ARP", "SEQ",
-                                      "PLAY", "REC", "OCT-", "OCT+"};
+#if BOARD_SMK37
+#define NBN NBX
+#else
+#define NBN NB
+#endif
+static const char *const BTN_N[NBN] = {"FX", "SEL", "ENV", "LFO", "EDIT", "GLO", "HOME", "SAVE", "ARP", "SEQ",
+                                       "PLAY", "REC", "OCT-", "OCT+"
+#if BOARD_SMK37
+                                       , "KBANK", "FBANK", "<", ">"
+#endif
+};
 static const char *const ENC_N[NE] = {"SELECT", "ALGO", "PRESET", "K1", "K2", "K3", "K4"};
 
 static int find_name(const char *const *t, int n, const char *s)
@@ -498,6 +525,26 @@ static int expect(const char *what, const char *val)
         got = ui.latch;
     else if (!strcmp(what, "xp"))
         got = (int)proj.xp;
+#if BOARD_SMK37
+    else if (!strcmp(what, "fbank"))              /* the faders: 0 the mix, 1 the macros */
+        got = smk.fbank;
+    else if (!strncmp(what, "armed", 5))          /* armedN: fader N has met the sound */
+        got = smk.armed[atoi(what + 5) & 3];
+    else if (!strncmp(what, "padpu", 5))          /* padpuN: the punch pad N holds, -1 none */
+        got = smk.pad_pu[atoi(what + 5) & 15];
+    else if (!strncmp(what, "padr", 4))           /* padrN / padgN / padbN: pad N's light, 0..255 */
+        got = (int)(pad_rgb[atoi(what + 4) & 15] >> 16 & 0xFF);
+    else if (!strncmp(what, "padg", 4))
+        got = (int)(pad_rgb[atoi(what + 4) & 15] >> 8 & 0xFF);
+    else if (!strncmp(what, "padb", 4))
+        got = (int)(pad_rgb[atoi(what + 4) & 15] & 0xFF);
+    else if (!strcmp(what, "snares"))
+        got = (int)sy_tel.snare_n;
+    else if (!strcmp(what, "percs"))
+        got = (int)sy_tel.perc_n;
+    else if (!strcmp(what, "hung"))               /* notes on in the engine (the outer keys let go: 0) */
+        got = sy_tel.gates;
+#endif
     else if (!strncmp(what, "par", 3))            /* parN: parameter N (synth.h P_*) */
         got = proj.par[atoi(what + 3)];
     else if (!strncmp(what, "luma", 4)) {         /* lumaY: the screen's brightness at (2, Y) */
@@ -558,7 +605,7 @@ int main(int argc, char **argv)
         if (!strcmp(cmd, "wait"))
             run_ms((uint32_t)atoi(a));
         else if (!strcmp(cmd, "press") || !strcmp(cmd, "release") || !strcmp(cmd, "tap")) {
-            int i = find_name(BTN_N, NB, a);
+            int i = find_name(BTN_N, NBN, a);
             if (i < 0) {
                 printf("line %d: no button %s\n", lineno, a);
                 return 2;
@@ -626,6 +673,38 @@ int main(int argc, char **argv)
                 type_char(ch);
                 run_ms(20);
             }
+#if BOARD_SMK37
+        } else if (!strcmp(cmd, "pad")) {              /* pad N VEL | pad N up: a pad hit / let go */
+            int pd = atoi(a) & 15;
+            pad_q[pq_w++ % SQ] = pd << 8 | (strcmp(b, "up") ? atoi(b) & 127 : 0);
+            if (!strcmp(b, "up"))
+                pad_pr[pd] = 0;
+            run_ms(2);
+        } else if (!strcmp(cmd, "padpress")) {         /* padpress N P: how hard a held pad is pressed, 0..127 */
+            pad_pr[atoi(a) & 15] = atoi(b);
+            run_ms(20);
+        } else if (!strcmp(cmd, "outer")) {            /* outer K VEL | outer K up: keybed key K (0..4, 32..36) */
+            key_q[kq_w++ % SQ] = atoi(a) << 8 | (strcmp(b, "up") ? atoi(b) & 127 : 0);
+            run_ms(2);
+        } else if (!strcmp(cmd, "keyvel")) {           /* keyvel K V: key K's (0 = F3) next presses at V */
+            key_vel_v[atoi(a) % NKEYS] = atoi(b);
+        } else if (!strcmp(cmd, "fader")) {            /* fader N V [MS]: moved to V (0..127), a step each 10 ms */
+            int f = atoi(a) & 3, v = atoi(b);
+            if (fader_v[f] < 0) {
+                fader_v[f] = v;
+                run_ms(20);
+            } else
+                while (fader_v[f] != v) {
+                    fader_v[f] += v > fader_v[f] ? 1 : -1;
+                    run_ms(c[0] ? (uint32_t)atoi(c) : 10u);
+                }
+        } else if (!strcmp(cmd, "wheel")) {            /* wheel bend|mod V */
+            if (a[0] == 'b')
+                bend_v = atoi(b);
+            else
+                mod_v = atoi(b);
+            run_ms(10);
+#endif
         } else if (!strcmp(cmd, "master"))
             master = (uint32_t)atoi(a);
         else if (!strcmp(cmd, "midi")) {
@@ -657,7 +736,7 @@ int main(int argc, char **argv)
         } else if (!strcmp(cmd, "leds")) {
             int i;
             printf("  leds: buttons");
-            for (i = 0; i < NB; i++)
+            for (i = 0; i < NBN; i++)
                 if (lit_btn >> i & 1u)
                     printf(" %s", BTN_N[i]);
             printf(" | white ");

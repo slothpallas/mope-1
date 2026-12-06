@@ -68,6 +68,11 @@ for s in tests/scenarios/*.mope; do
     mkdir -p "build/scenarios/$n"
     run "scenario-$n" build/host/mope_host "$s" "build/scenarios/$n"
 done
+for s in tests/scenarios/smk/*.mope; do      # the SMK-37's (its own simulator: pads, faders, wheels)
+    n=smk_$(basename "$s" .mope)
+    mkdir -p "build/scenarios/$n"
+    run "scenario-$n" build/host/mope_host_smk "$s" "build/scenarios/$n"
+done
 # the site: its front page (web/about) from the site scenario's pictures, the player at play/ when built
 PY="${PYTHON:-python3}"
 if "$PY" -c "import PIL" 2>/dev/null; then

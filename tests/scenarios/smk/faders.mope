@@ -1,0 +1,46 @@
+# SMK-37, the faders: the mix (the voices, the drums, the bass, the room); FADER BANK: the macros (EYES BITE
+# NERVES ROOM). A fader takes over only once it passes where the sound is: nothing jumps, not at power-on, not
+# after a preset or a knob moved the same thing.
+wait 400
+# where it stands at power-on: read, nothing set
+fader 1 0
+expect armed1 0
+mark
+fader 1 10
+expect armed1 0
+# below the drums' level: they stay as they were
+expect par26 >10
+shot 00_meet_it.png
+# up past it: it takes over, the mixer's drawer opens
+fader 1 127
+expect armed1 1
+expect par26 100
+expect page 8
+expect panel 1
+shot 01_mix.png
+fader 1 30
+expect par26 24
+# the macros
+tap FBANK
+expect fbank 1
+expect armed1 0
+fader 0 0
+fader 0 127
+expect armed0 1
+expect par70 100
+expect page 18
+shot 02_eyes.png
+# a knob moves EYES: the fader lets go until it meets it again
+spin K1 -8
+wait 50
+expect par70 92
+expect armed0 0
+fader 0 120
+expect armed0 0
+expect par70 92
+fader 0 100
+expect armed0 1
+# back to the mix: the drums where they were left
+tap FBANK
+expect fbank 0
+expect par26 24
