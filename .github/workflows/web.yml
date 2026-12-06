@@ -171,6 +171,26 @@ jobs:
             build/mope.dis
             build/mope.sym
 
+      - name: Build the SMK-37 packages (Pro, Elite, MKE-P37; after the FM-1's, which the tests used)
+        env:
+          RELEASE: ${{ needs.version.outputs.release }}
+        run: |
+          mkdir -p build/smk37
+          for m in pro elite mke; do
+            if [ -n "$RELEASE" ]; then python3 tools/build.py --board smk37 --model $m --release "$RELEASE"
+            else python3 tools/build.py --board smk37 --model $m; fi
+            s=mope-smk37; [ $m = pro ] || s=$s-$m
+            cp build/$s*.fwsc build/smk37/
+            cp build/mope.bin build/smk37/$s.bin; cp build/mope.sym build/smk37/$s.sym; cp build/mope.dis build/smk37/$s.dis
+          done
+          ls -l build/smk37
+
+      - name: Keep the SMK-37 packages with the run
+        uses: actions/upload-artifact@v7
+        with:
+          name: mope-smk37-firmware
+          path: build/smk37/
+
   pages:
     name: Publish the web app (and its installer's firmware) to GitHub Pages
     # main: the latest release's firmware goes beside the page; on a release, this run's, once it's out

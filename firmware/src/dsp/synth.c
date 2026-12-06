@@ -56,7 +56,11 @@ volatile sy_tel_t sy_tel;
 
 /* ----------------------------------------------------------- commands --- */
 enum { C_SET, C_ON, C_OFF, C_BEND, C_MOD, C_DRUMS, C_ARP, C_PANIC, C_REC, C_LUNDO, C_LCLEAR, C_LSTEP, C_LNUDGE, C_LLOAD, C_LSEL,
-       C_PUNCH, C_PUNCHK, C_LNOTE, C_LLEN, C_SUS, C_PRESS, C_CKBPM, C_CKPOS, C_CKSTART, C_LSWAP, C_MUTE };
+       C_PUNCH, C_PUNCHK, C_LNOTE, C_LLEN, C_SUS, C_PRESS, C_CKBPM, C_CKPOS, C_CKSTART, C_LSWAP, C_MUTE
+#if BOARD_SMK37
+       , C_HIT
+#endif
+};
 typedef struct {
     uint8_t c;
     int16_t a, b;
@@ -123,6 +127,9 @@ void sy_loop_slots(sy_ev_t (*ev)[SY_LOOP_MAX], uint16_t *n)
 }
 void sy_loop_swap(int out, int in, int bars) { post(C_LSWAP, (out & 15) << 4 | (in & 15), clampi(bars, 0, 2)); }
 void sy_mute(int mask) { post(C_MUTE, mask & 7, 0); }
+#if BOARD_SMK37
+void sy_hit(int d, int vel) { if (d >= 0 && d < SY_TR_BASS && vel > 0) post(C_HIT, d, vel > 127 ? 127 : vel); }
+#endif
 int sy_queue_room(void) { return (int)(QN - (q_w - q_r)); }
 void sy_punch(int fx, int on)
 {
@@ -2906,6 +2913,22 @@ SY_FAST static void mo_drum_hit(int d, float v)              /* a drum out, on 1
     mo_note(9, 1, MO_DRUM_NOTE[d], clampi((int)(v * 127.0f + 0.5f), 1, 127));
     mo_drum[d] = MO_DRUM_NOTE[d];
 }
+#if BOARD_SMK37
+/* a drum hit by hand (the SMK-37's pads): the band's own voice, as a step would hit it; muted drums don't stop it */
+SY_FAST static void drum_hit(int d, float v)
+{
+    switch (d) {
+    case TR_KICK: dk.amp = v; dk.pe = 1.0f; dk.ph = 0.0f; sy_tel.kick_n++; break;
+    case TR_SNARE: sn_env = v; dsn.amp = v; dsn.pe = 1.0f; dsn.ph = 0.0f; sy_tel.snare_n++; break;
+    case TR_CLAP: cl_env = v; cl_t = 0.0f; sy_tel.snare_n++; break;
+    case TR_HAT: h_env = v * 0.8f; oh_env = 0.0f; sy_tel.hat_n++; break;
+    case TR_OHAT: oh_env = v * 0.7f; sy_tel.hat_n++; break;
+    case TR_PERC: dp.amp = v; dp.pe = 1.0f; dp.ph = 0.0f; sy_tel.perc_n++; break;
+    default: return;
+    }
+    mo_drum_hit(d, v);
+}
+#endif
 SY_FAST static void drum_step(void)
 {
     const int fill = (dr_bar & 3u) == 3u;
@@ -3748,6 +3771,9 @@ SY_FAST static void drain(void)
             sy_tel.mute = mute;
             break;
         case C_ARP: arp_set(c.a); break;
+#if BOARD_SMK37
+        case C_HIT: drum_hit(c.a, (float)c.b * (1.0f / 127.0f)); break;
+#endif
         case C_PUNCH:
             pu_press(c.a, c.b);
             break;
