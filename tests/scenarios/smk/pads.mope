@@ -1,7 +1,7 @@
 # SMK-37, the pads. The top row plays the drums by hand (kick snare clap hat open-hat perc) over the band, and
 # flares on each hit; the last two top pads, held: the drums, then the bass, quiet (a break). The bottom row:
-# the punches while held (HALF DOUBLE STOP REVERSE REPEAT GATE CRUSH WOBBLE), harder: MORE, > held: TWIST;
-# KNOB BANK held as a pad goes down: GRAIN SWEEP WASH on the first three.
+# the punches while held (HALF DOUBLE STOP REVERSE REPEAT GATE CRUSH WOBBLE), pressed hard and held there: MORE,
+# > held: TWIST; SHIFT (KNOB BANK held) as a pad goes down: GRAIN SWEEP WASH on the first three.
 wait 400
 expect drums 0
 mark
@@ -58,9 +58,17 @@ expect padpu8 0
 expect punch 1
 expect padr8 >80
 shot 02_half.png
-# pressed harder: MORE; > as well: TWIST
-padpress 8 100
+# the hit's own spike is not MORE, nor a short squeeze; pressed hard and held there: MORE
+padpress 8 127
 wait 100
+expect punchmod0 0
+padpress 8 40
+wait 300
+expect punchmod0 0
+padpress 8 127
+wait 60
+expect punchmod0 0
+wait 300
 expect punchmod0 1
 expect page 18
 press >
@@ -69,11 +77,12 @@ expect punchmod0 3
 # (> while punching is TWIST, not the next page)
 expect page 18
 release >
-padpress 8 70
-wait 100
+# a little lighter: still MORE; let go of it: not
+padpress 8 90
+wait 200
 expect punchmod0 1
 padpress 8 40
-wait 100
+wait 300
 expect punchmod0 0
 pad 8 up
 wait 100
@@ -89,7 +98,7 @@ pad 15 up
 pad 9 up
 wait 100
 expect punch 0
-# KNOB BANK held: GRAIN on the first
+# SHIFT (KNOB BANK held): GRAIN on the first
 press KBANK
 pad 8 100
 release KBANK

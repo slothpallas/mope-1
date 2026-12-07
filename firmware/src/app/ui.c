@@ -309,6 +309,9 @@ static struct {
     uint8_t name_fresh;                /* the name as it was offered: the first letter typed replaces it */
     uint8_t set_row;                   /* SETTINGS: the row chosen (knob 1 moves, knob 2 sets) */
     uint32_t tempo_t;                  /* the tempo just changed (turned, tapped, a clock found): its number shows */
+#if BOARD_SMK37
+    uint32_t vol_t;                    /* the SMK-37's volume knob just turned: its level shows */
+#endif
     uint8_t mute;                      /* SY_MUTE_*: the drums, the bass, the loop quiet (not saved) */
     int8_t pat_next;                   /* a pattern asked for, waiting for the bar (-1 none) */
     uint8_t tap_n, tap_skip;           /* tap tempo: HOME taps so far (on the tempo pages); a HOME let through */
@@ -340,6 +343,13 @@ static uint32_t xp_level(uint32_t xp)
 }
 
 /* the loop's steps: while its drawer is open (not while recording: then the keys play) */
+#if BOARD_SMK37
+#define LBL_SAVE "BT"                  /* (a caption names a button by what is printed on it) */
+#define LBL_FX "REPEAT"
+#else
+#define LBL_SAVE "SAVE"
+#define LBL_FX "FX"
+#endif
 static int step_mode(void) { return ui.page == PG_LOOP && ui.panel && !sy_tel.rec; }
 
 #define CAT_MINE NCAT                  /* (yours: their own kind on the card) */
@@ -697,7 +707,7 @@ static void save_open(void)                              /* SAVE tapped: SAVE AS
     name_slot(slot < 0 ? 0 : slot);
     ui.naming = 1;
     set_page(PG_SAVE);
-    ui_caption("NAME IT. SAVE: KEEP.", 1500u);
+    ui_caption("NAME IT. " LBL_SAVE ": KEEP.", 1500u);
 }
 static void save_close(int keep)
 {
@@ -968,6 +978,25 @@ static void punch_knob(int k, int32_t e)
     ui_caption(b, 900u);
 }
 
+/* SEQ: step w (0..15) of the bar on show tapped (a white key; on the SMK-37 a pad too). Another step: the cursor
+ * goes there (on its nearest note; none, one comes). The cursor's step again: its note goes, or one comes. */
+static void step_tap(int w)
+{
+    const int st = ui.loop_bar * 16 + w, near = loop_nearest(st, ui.cur_note);
+    if (st != ui.cur_step && near >= 0) {
+        ui.cur_step = (int16_t)st;
+        ui.cur_note = (uint8_t)near;
+    } else {
+        const int had = loop_nearest(st, ui.cur_note) == ui.cur_note;
+        ui.cur_step = (int16_t)st;
+        sy_loop_note(st, ui.cur_note);
+        ui_caption(had ? "THAT NOTE: GONE." : "A NOTE.", 700u);
+    }
+    ui.focus_t = plat_ms();
+    ui.page_until = plat_ms() + STAY_MS;
+    seq_preview(ui.cur_note);                            /* (you hear it) */
+}
+
 /* PATTERNS: one of four, on the next bar (the one playing goes back to its slot as it is) */
 static void pattern_pick(int p)
 {
@@ -1030,21 +1059,8 @@ static void key_down(int k)
         for (j = 0; j < 3; j++)
             if (k == MUTE_K[j])
                 mute_toggle(j);
-        if (w >= 0) {
-            const int st = ui.loop_bar * 16 + w, near = loop_nearest(st, ui.cur_note);
-            if (st != ui.cur_step && near >= 0) {
-                ui.cur_step = (int16_t)st;
-                ui.cur_note = (uint8_t)near;
-            } else {
-                const int had = loop_nearest(st, ui.cur_note) == ui.cur_note;
-                ui.cur_step = (int16_t)st;
-                sy_loop_note(st, ui.cur_note);
-                ui_caption(had ? "THAT NOTE: GONE." : "A NOTE.", 700u);
-            }
-            ui.focus_t = plat_ms();
-            ui.page_until = plat_ms() + STAY_MS;
-            seq_preview(ui.cur_note);                    /* (you hear it) */
-        }
+        if (w >= 0)
+            step_tap(w);
         return;
     }
     ui.key_note[k] = (uint8_t)n;
@@ -1184,7 +1200,7 @@ static void button(int b)
                 ui.latch = 1;                            /* (the settings and the loop, full screen: they stay until HOME) */
             if (dbl && !ui.latch) {
                 ui.latch = 1;                            /* twice: it stays (other pages too) until HOME */
-                ui_caption(pg == PG_PUNCH ? "PUNCHES STAY. FX: AWAY." : "STAYS OPEN.", 1200u);
+                ui_caption(pg == PG_PUNCH ? "PUNCHES STAY. " LBL_FX ": AWAY." : "STAYS OPEN.", 1200u);
             }
             return;
         }
@@ -1404,23 +1420,36 @@ static void midi_in(void)
 /* The SMK-37's own controls, over the FM-1's (its 27 middle keys, buttons and knobs work as on the FM-1):
  *   the top row of pads: the band's drums by hand (kick, snare, clap, hat, open hat, perc), the last two held:
  *     the drums, the bass quiet while held (a break);
- *   the bottom row: the punches, held (HALF DOUBLE STOP REVERSE REPEAT GATE CRUSH WOBBLE; KNOB BANK held as a pad
- *     goes down: GRAIN SWEEP WASH on the first three), pressed harder: MORE, > held: TWIST;
- *   the faders: the mix (the voices, the drums, the bass, the room); FADER BANK: the macros (EYES BITE NERVES
- *     ROOM). A fader takes over only once it passes where the sound is (nothing jumps);
- *   the wheels: bend and the mod wheel; the outer ten keys: more notes, with velocity; < and >: a drawer's pages. */
+ *   the bottom row: the punches, held (HALF DOUBLE STOP REVERSE REPEAT GATE CRUSH WOBBLE; SHIFT as a pad goes
+ *     down: GRAIN SWEEP WASH on the first three), pressed hard and held there: MORE, > held: TWIST;
+ *   SEQ open: the 16 pads are the bar's steps (as the white keys);
+ *   the faders: the mix (the voices, the drums, the bass, the walls; the levels with an audio taper); FADER BANK:
+ *     the macros (EYES BITE NERVES ROOM). A fader takes over only once it passes where the sound is (its drawer
+ *     shows where);
+ *   KNOB BANK tapped: the band's knobs (tape, tempo, swing, human), again: back; held: SHIFT (SHIFT + SEQ REC:
+ *     undo the take, SHIFT + SEQ twice: clear the loop, SHIFT + < >: the tempo);
+ *   < >: a drawer's pages; no drawer: the band's tape (on the bar);
+ *   K1 (the volume): its level shows; the wheels: bend and the mod wheel; the outer ten keys: more notes. */
 enum { SMK_PAD_DRUMS = 6, SMK_PAD_BREAK = 6, SMK_PAD_NOBASS = 7, SMK_PAD_PU0 = 8 };
 static const int8_t SMK_PAD_PU[2][8] = {{PU_HALF, PU_DOUBLE, PU_STOP, PU_REVERSE, PU_REPEAT, PU_GATE, PU_CRUSH, PU_WOBBLE},
                                         {PU_GRAIN, PU_SWEEP, PU_WASH, PU_REVERSE, PU_REPEAT, PU_GATE, PU_CRUSH, PU_WOBBLE}};
-static const char *const SMK_DRUM_SAID[SMK_PAD_DRUMS] = {"KICK.", "SNARE.", "CLAP.", "HAT.", "OPEN HAT.", "TICK."};
 static const uint8_t SMK_FADER_PAR[2][NFADERS] = {{P_SYNTH, P_DRUMS, P_BASS, P_REVERB}, {P_MEYES, P_MBITE, P_MNERVE, P_MROOM}};
-static const char *const SMK_FADER_SAID[2][NFADERS] = {{"THE VOICES.", "THE DRUMS.", "THE BASS.", "THE ROOM."},
+static const char *const SMK_FADER_SAID[2][NFADERS] = {{"THE VOICES.", "THE DRUMS.", "THE BASS.", "THE WALLS."},
                                                        {"EYES.", "BITE.", "NERVES.", "ROOM."}};
+/* a punch pad's pressure: MORE only when pressed hard and held there (not the hit itself, not a wobble) */
+#define SMK_PU_SETTLE_MS 250u          /* the hit's own spike: ignored this long */
+#define SMK_PU_MORE_ON 104             /* smoothed pressure (0..127) to reach ... */
+#define SMK_PU_MORE_MS 150u            /* ... and to stay over this long: MORE */
+#define SMK_PU_MORE_OFF 72             /* MORE until it falls under this */
+#define SMK_CLEAR_ASK_MS 2500u         /* SHIFT + SEQ: the loop goes if asked again this soon */
 static struct {
     int8_t pad_pu[NPADS];              /* the punch a bottom pad started, -1 none */
     uint8_t pad_mods[NPADS];           /* ...and the PM_* it was last sent with */
     uint8_t pad_flash[NPADS];          /* a hit's glow, fading */
     uint8_t pad_down[NPADS];
+    uint8_t pad_pr[NPADS];             /* a punch pad's pressure, smoothed */
+    uint32_t pad_t[NPADS];             /* when it was hit */
+    uint32_t over_t[NPADS];            /* since when it has been over MORE's line (0: it isn't) */
     uint8_t fbank;                     /* 0 the mix, 1 the macros */
     uint8_t armed[NFADERS];            /* the fader has met the sound: it sets it */
     int16_t fset[NFADERS];             /* what it set last (another change: it must meet it again) */
@@ -1428,8 +1457,13 @@ static struct {
     uint8_t outer_note[NKEYS_SMK];
     int16_t bend;
     uint8_t mod;
+    uint8_t kb_used;                   /* KNOB BANK held with something else: SHIFT, not a tap */
+    int8_t kb_back;                    /* the page before KNOB BANK opened the band's */
+    uint32_t eaten;                    /* buttons a SHIFT combination took: their release goes nowhere */
+    uint32_t clear_ask;                /* SHIFT + SEQ once: the time the ask ends (0 none) */
+    uint32_t master;                   /* the volume, as last seen */
     uint32_t tel_n[4];                 /* the band's hits seen (kick, snare, hat, perc) */
-} smk OM_POOL;                                      /* (data RAM is full: the pool, cleared by smk_init) */
+} smk OM_POOL;                                           /* (data RAM is full: the pool, cleared by smk_init) */
 
 static void smk_init(void)
 {
@@ -1439,9 +1473,21 @@ static void smk_init(void)
         smk.pad_pu[i] = -1;
     for (i = 0; i < NFADERS; i++)
         smk.flast[i] = -1;
+    smk.kb_back = -1;
+    smk.master = plat_master();
 }
 
+static int smk_shift(void) { return ui.btn >> BX_KBANK & 1u; }
 static int smk_twist(void) { return ui.btn >> BX_RIGHT & 1u; }
+static void smk_drawer(int pg)                           /* a page's drawer, a moment (a page that stays, stays) */
+{
+    if (!ui.latch)
+        set_page(pg);
+    ui.panel = 1;
+    ui.page_until = plat_ms() + STAY_MS;
+    ui.act_t = plat_ms();
+}
+
 static void smk_pad(int pad, int vel)
 {
     if (pad < SMK_PAD_PU0) {                             /* the top row: the drums */
@@ -1461,9 +1507,15 @@ static void smk_pad(int pad, int vel)
         return;
     }
     if (vel > 0) {                                       /* the bottom row: a punch while held */
-        const int fx = SMK_PAD_PU[(ui.btn >> BX_KBANK & 1u) && pad - SMK_PAD_PU0 < 3][pad - SMK_PAD_PU0];
+        const int alt = smk_shift() && pad - SMK_PAD_PU0 < 3;
+        const int fx = SMK_PAD_PU[alt][pad - SMK_PAD_PU0];
+        if (alt)
+            smk.kb_used = 1;
         smk.pad_pu[pad] = (int8_t)fx;
         smk.pad_mods[pad] = (uint8_t)(smk_twist() ? PM_TWIST : 0);
+        smk.pad_pr[pad] = 0;
+        smk.pad_t[pad] = plat_ms();
+        smk.over_t[pad] = 0;
         ui.pk_fx = (int8_t)fx;
         sy_punch(fx, 1 + smk.pad_mods[pad]);
         ui_caption(PUNCH_SAID[fx], 900u);
@@ -1473,20 +1525,57 @@ static void smk_pad(int pad, int vel)
     }
 }
 
-static void smk_punch_mods(void)                         /* pressed harder: MORE; > held: TWIST */
+static void smk_punch_mods(void)                         /* pressed hard and held there: MORE; > held: TWIST */
 {
+    const uint32_t now = plat_ms();
     int p;
     for (p = SMK_PAD_PU0; p < NPADS; p++)
         if (smk.pad_pu[p] >= 0) {
-            const int pr = plat_pad_press(p), was = smk.pad_mods[p] & PM_MORE;
-            const int more = pr >= 80 || (was && pr >= 60);   /* (a little hysteresis) */
-            const uint8_t m = (uint8_t)((more ? PM_MORE : 0) | (smk_twist() ? PM_TWIST : 0));
-            if (m != smk.pad_mods[p]) {
-                smk.pad_mods[p] = m;
-                sy_punch(smk.pad_pu[p], 1 + m);
-                ui_caption(punch_mod_said(smk.pad_pu[p], m), 900u);
+            const int was = smk.pad_mods[p] & PM_MORE;
+            int pr = smk.pad_pr[p], more = was;
+            pr += (plat_pad_press(p) - pr) / 4;          /* (smoothed: a wobble is not a press) */
+            smk.pad_pr[p] = (uint8_t)pr;
+            if (now - smk.pad_t[p] < SMK_PU_SETTLE_MS) {
+                smk.over_t[p] = 0;                       /* (the hit's spike is not pressure) */
+            } else if (!was) {
+                if (pr < SMK_PU_MORE_ON)
+                    smk.over_t[p] = 0;
+                else if (!smk.over_t[p])
+                    smk.over_t[p] = now | 1u;
+                else if (now - smk.over_t[p] >= SMK_PU_MORE_MS)
+                    more = 1;
+            } else if (pr < SMK_PU_MORE_OFF) {
+                more = 0;
+                smk.over_t[p] = 0;
+            }
+            {
+                const uint8_t m = (uint8_t)((more ? PM_MORE : 0) | (smk_twist() ? PM_TWIST : 0));
+                if (m != smk.pad_mods[p]) {
+                    smk.pad_mods[p] = m;
+                    sy_punch(smk.pad_pu[p], 1 + m);
+                    ui_caption(punch_mod_said(smk.pad_pu[p], m), 900u);
+                }
             }
         }
+}
+
+/* the faders: the levels with an audio taper (half way up: a quarter of the gain, as a mixer's fader), the rest
+ * straight */
+static int smk_is_level(int par) { return par == P_SYNTH || par == P_DRUMS || par == P_BASS; }
+static int smk_f2p(int par, int v)                       /* a fader's 0..127: the parameter's value */
+{
+    const sy_param_t *pi = sy_param_info(par);
+    const int span = pi->hi - pi->lo;
+    if (smk_is_level(par))
+        return pi->lo + (v * v * span + 127 * 127 / 2) / (127 * 127);
+    return pi->lo + (v * span + 63) / 127;
+}
+static int smk_p2f(int par)                              /* where the fader would stand for the value now */
+{
+    int v = 0;
+    while (v < 127 && smk_f2p(par, v) < proj.par[par])
+        v++;
+    return v;
 }
 
 static void smk_faders(void)
@@ -1494,8 +1583,7 @@ static void smk_faders(void)
     int i;
     for (i = 0; i < NFADERS; i++) {
         const int v = plat_fader(i), par = SMK_FADER_PAR[smk.fbank][i];
-        const sy_param_t *pi = sy_param_info(par);
-        int want, t;
+        int t;
         if (v < 0)
             continue;
         if (smk.flast[i] < 0) {                          /* (the first reading: where it stands, nothing set) */
@@ -1506,33 +1594,28 @@ static void smk_faders(void)
             smk.armed[i] = 0;                            /* changed elsewhere (a knob, a preset): meet it again */
         if (v == smk.flast[i])
             continue;
-        t = (proj.par[par] - pi->lo) * 127 / (pi->hi - pi->lo > 0 ? pi->hi - pi->lo : 1);
+        t = smk_p2f(par);
         if (!smk.armed[i] && ((smk.flast[i] - t) * (v - t) <= 0 || (v - t) * (v - t) <= 4))
             smk.armed[i] = 1;                            /* it passed where the sound is: it takes over */
         smk.flast[i] = (int8_t)v;
+        smk_drawer(smk.fbank ? PG_MACRO : PG_MIX);       /* the mixer's or the macros' drawer: where the sound is */
         if (!smk.armed[i]) {
             ui_caption(v < t ? "HIGHER, TO MEET IT." : "LOWER, TO MEET IT.", 600u);
             continue;
         }
-        want = pi->lo + (v * (pi->hi - pi->lo) + 63) / 127;
-        knob_set(par, want);
+        knob_set(par, smk_f2p(par, v));
         smk.fset[i] = proj.par[par];
-        if (!ui.latch) {                                 /* the mixer's or the macros' drawer, a moment */
-            set_page(smk.fbank ? PG_MACRO : PG_MIX);
+        if (!ui.latch)
             ui.touched = (int8_t)(smk.fbank ? i : -1);
-        }
-        ui.panel = 1;
-        ui.page_until = plat_ms() + STAY_MS;
         ui_caption(SMK_FADER_SAID[smk.fbank][i], 600u);
-        ui.act_t = plat_ms();
     }
 }
 
-static void smk_page_step(int dir)                       /* < >: the open drawer's next or previous page */
+static int smk_page_step(int dir)                        /* < >: the open drawer's next or previous page (1: done) */
 {
     int pg = -1, i;
     if (!ui.panel || PAGE_BTN[ui.page] == B_NONE)
-        return;
+        return 0;
     if (dir > 0)
         pg = PAGE_AGAIN[ui.page];
     else
@@ -1540,31 +1623,97 @@ static void smk_page_step(int dir)                       /* < >: the open drawer
             if (PAGE_AGAIN[i] == ui.page)
                 pg = i;
     if (pg < 0)
-        return;
+        return 0;
     set_page(pg);
     ui.page_until = plat_ms() + STAY_MS;
+    return 1;
 }
 
-static void smk_input(uint32_t pressed)
+static void smk_arrow(int dir)                           /* < >: a drawer's pages; none open, the band's tape */
+{
+    if (smk_shift()) {                                   /* SHIFT: the tempo */
+        smk.kb_used = 1;
+        knob_set(P_TEMPO, proj.par[P_TEMPO] + dir);
+        ui.act_t = plat_ms();
+        return;
+    }
+    if (smk_page_step(dir))
+        return;
+    knob_set(P_STYLE, (proj.par[P_STYLE] + (dir > 0 ? 1 : ST_N - 1)) % ST_N);
+    beat_changed();                                      /* (playing: it comes in on the bar) */
+    smk_drawer(PG_DECK);
+    ui.touched = 0;
+}
+
+static void smk_kbank_tap(void)                          /* KNOB BANK alone: the band's knobs (tape, tempo, swing, */
+{                                                        /* human), and again: back */
+    if (ui.panel && ui.page == PG_DECK) {
+        if (smk.kb_back >= 0 && smk.kb_back != PG_DECK)
+            set_page(smk.kb_back);
+        else
+            ui.panel = 0;
+        smk.kb_back = -1;
+        ui.page_until = plat_ms() + STAY_MS;
+        return;
+    }
+    smk.kb_back = (int8_t)(ui.panel ? ui.page : -1);
+    smk_drawer(PG_DECK);
+    ui_caption("THE BAND.", 800u);
+}
+
+/* SHIFT (KNOB BANK held) with a button: SHIFT + SEQ REC: the last take undone; SHIFT + SEQ, twice: the loop
+ * cleared. 1: taken (the button does nothing else, its release neither). */
+static int smk_shift_btn(int b)
+{
+    if (!smk_shift() || (b != B_REC && b != B_SEQ))
+        return 0;
+    smk.kb_used = 1;
+    smk.eaten |= 1u << b;
+    if (b == B_REC) {
+        sy_loop_undo();
+        ui_caption("UNDONE.", 1000u);
+    } else if (smk.clear_ask && (int32_t)(smk.clear_ask - plat_ms()) > 0) {
+        smk.clear_ask = 0;
+        sy_loop_clear();
+        ui_caption("LOOP: GONE.", 1200u);
+    } else {
+        smk.clear_ask = plat_ms() + SMK_CLEAR_ASK_MS;
+        ui_caption("CLEAR? AGAIN: YES", SMK_CLEAR_ASK_MS);
+    }
+    ui.act_t = plat_ms();
+    return 1;
+}
+
+static void smk_input(uint32_t pressed, uint32_t released)
 {
     int ev, i;
+    if (pressed >> BX_KBANK & 1u)
+        smk.kb_used = 0;
+    if ((released >> BX_KBANK & 1u) && !smk.kb_used)
+        smk_kbank_tap();
     if (pressed >> BX_FBANK & 1u) {
         smk.fbank ^= 1u;
         for (i = 0; i < NFADERS; i++)
             smk.armed[i] = 0;
         ui_caption(smk.fbank ? "FADERS: EYES BITE NERVES ROOM." : "FADERS: THE MIX.", 1200u);
     }
-    if ((pressed >> BX_LEFT & 1u))
-        smk_page_step(-1);
-    if ((pressed >> BX_RIGHT & 1u)) {
+    if (pressed >> BX_LEFT & 1u)
+        smk_arrow(-1);
+    if (pressed >> BX_RIGHT & 1u) {
         int held = 0;
         for (i = SMK_PAD_PU0; i < NPADS; i++)
             held |= smk.pad_pu[i] >= 0;
         if (!held)                                       /* (punching, > is TWIST) */
-            smk_page_step(1);
+            smk_arrow(1);
     }
+    if (smk.clear_ask && (int32_t)(smk.clear_ask - plat_ms()) <= 0)
+        smk.clear_ask = 0;
     while ((ev = plat_pad_event()) >= 0) {
-        smk_pad(ev >> 8 & 15, ev & 0xFF);
+        const int pad = ev >> 8 & 15, vel = ev & 0xFF;
+        if (vel > 0 && step_mode())                      /* SEQ open: the 16 pads are the bar's steps */
+            step_tap(pad);
+        else
+            smk_pad(pad, vel);
         ui.act_t = plat_ms();
     }
     smk_punch_mods();
@@ -1585,6 +1734,7 @@ static void smk_input(uint32_t pressed)
     smk_faders();
     {
         const int b = plat_bend(), m = plat_modwheel();
+        const uint32_t mv = plat_master();
         if (b != smk.bend) {
             smk.bend = (int16_t)b;
             sy_bend(b);
@@ -1593,11 +1743,17 @@ static void smk_input(uint32_t pressed)
             smk.mod = (uint8_t)m;
             sy_mod(m);
         }
+        if (mv != smk.master) {                          /* the volume knob: its level shows a moment */
+            smk.master = mv;
+            ui.vol_t = plat_ms() | 1u;
+            ui.act_t = plat_ms();
+        }
     }
 }
 
 /* the pads' colours: the drums a cold glow that flares on each hit (the band's too), BREAK / NO BASS lit while
- * held; the punches dim, bright while held (warm: they hurt) */
+ * held; the punches dim, bright while held (warm: they hurt). SEQ open: the bar's steps (the cursor bright, a
+ * step with a note dim). */
 static void smk_leds(void)
 {
     static const uint32_t TEL_PAD[4] = {0, 1, 3, 5};
@@ -1609,6 +1765,14 @@ static void smk_leds(void)
             smk.tel_n[i] = tel[i];
             smk.pad_flash[TEL_PAD[i]] = smk.pad_flash[TEL_PAD[i]] > 160 ? smk.pad_flash[TEL_PAD[i]] : 160;
         }
+    if (step_mode()) {
+        for (i = 0; i < NPADS; i++) {
+            const int st = ui.loop_bar * 16 + i;
+            rgb[i] = st == ui.cur_step ? 0x707070u : loop_nearest(st, ui.cur_note) >= 0 ? 0x183050u : 0x020306u;
+        }
+        plat_pad_leds(rgb);
+        return;
+    }
     for (i = 0; i < SMK_PAD_DRUMS; i++) {
         const uint32_t f = smk.pad_flash[i];
         rgb[i] = (4u + f / 8u) << 16 | (6u + f / 6u) << 8 | (12u + f / 3u);
@@ -1629,12 +1793,20 @@ static void input(void)
     ch = btn ^ ui.btn;
     ui.btn = btn;
 #if BOARD_SMK37
-    smk_input(ch & btn);
+    smk_input(ch & btn, ch & ~btn);
 #endif
     for (i = 0; i < NB; i++) {
         uint32_t m = 1u << i;
         if (!(ch & m))
             continue;
+#if BOARD_SMK37
+        if ((btn & m) && smk_shift_btn((int)i))
+            continue;                                    /* (SHIFT's: nothing else) */
+        if (!(btn & m) && (smk.eaten & m)) {
+            smk.eaten &= ~m;
+            continue;
+        }
+#endif
         if (btn & m) {
             ui.btn_used &= ~m;
             if (i == B_SAVE)
@@ -1650,7 +1822,7 @@ static void input(void)
     if ((btn >> B_SAVE & 1u) && !(ui.btn_used >> B_SAVE & 1u) && plat_ms() - ui.save_t >= SAVE_HOLD_MS) {
         ui.reset_ask = plat_ms() + RESET_ASK_MS;         /* SAVE held: forget everything? */
         ui.btn_used |= 1u << B_SAVE;
-        ui_caption("FORGET ALL? SAVE: YES", RESET_ASK_MS);
+        ui_caption("FORGET ALL? " LBL_SAVE ": YES", RESET_ASK_MS);
     }
     if (ui.reset_ask && (int32_t)(plat_ms() - ui.reset_ask) >= 0) {
         ui.reset_ask = 0;
@@ -1777,6 +1949,8 @@ static void leds(void)
 #if BOARD_SMK37
     if (smk.fbank)
         b |= 1u << BX_FBANK;                             /* the faders on the macros: FADER BANK lit */
+    if (ui.panel && ui.page == PG_DECK)
+        b |= 1u << BX_KBANK;                             /* the band's knobs: KNOB BANK lit */
     smk_leds();
 #endif
     if (step_mode() && proj.par[P_LOOPBARS] > 0)        /* the steps: OCT- / OCT+ go through the bars */

@@ -2083,6 +2083,21 @@ static void draw_caption(void)
         px_text(cx - w / 2 + n * 10 + 2, 8, "BPM", sy_tel.ext_bpm ? PC_TEAR : PC_DIM);
         return;
     }
+#if BOARD_SMK37
+    if (ui.vol_t && now - ui.vol_t < 1500u) {            /* the SMK-37's volume knob (no pot to look at): a bar */
+        const int32_t lv = (int32_t)plat_master(), bw = maxw - px_text_w("VOLUME") - 10;
+        const int32_t bx = cx - (px_text_w("VOLUME") + 6 + bw) / 2 + px_text_w("VOLUME") + 6;
+        cap_band(x0, 11);
+        if (lv <= 0) {
+            px_text(cx - px_text_w("SILENT.") / 2, 3, "SILENT.", PC_WHITE);
+            return;
+        }
+        px_text(bx - 6 - px_text_w("VOLUME"), 3, "VOLUME", PC_DIM);
+        px_rect(bx, 4, bw, 4, PC_GRID);
+        px_rect(bx, 4, (bw * (lv > 4096 ? 4096 : lv) + 2048) / 4096, 4, PC_WHITE);
+        return;
+    }
+#endif
     if (!ui.cap[0] || (int32_t)(ui.cap_until - now) <= 0)
         return;
     if (px_text_w(ui.cap) <= maxw) {

@@ -8,7 +8,7 @@ static const char *const B_NAME[NB] = {"FX", "SEL", "ENV", "LFO", "EDIT", "GLO",
 static const char *const E_NAME[NE] = {"SELECT", "ALGORITHM", "PRESETS", "KNOB 1", "KNOB 2",
                                         "KNOB 3", "KNOB 4"};
 #if BOARD_SMK37
-#define PANEL_MAGIC 0x504E5334u          /* "PNS4" (SMK-37): bump when PANEL_DEFAULT changes */
+#define PANEL_MAGIC 0x504E5335u          /* "PNS5" (SMK-37): bump when PANEL_DEFAULT changes */
 #define PANEL_NBTN 18u                   /* matrix buttons (smk_input.h) */
 #define PANEL_NENC 8u
 #else
@@ -26,14 +26,16 @@ typedef struct {
 panel_t panel __attribute__((section(".noinit")));
 
 #if BOARD_SMK37
-/* SMK-37 (smk_input.h button ids, as genkigenki's Felucca port; the printed SMK label -> the FM-1's): FX = FX,
- * SCALE = SEL, CHORD = ENV, NOTE REPEAT = LFO, PARA = EDIT, GLOBE = GLO, PATCH = HOME, BT = SAVE, ARP and SEQ as
- * printed, SEQ PLAY = PLAY, SEQ REC = REC, OCTAVE- / + as printed. KNOB BANK, FADER BANK, < and > are the SMK's
+/* SMK-37 (smk_input.h button ids, as genkigenki's Felucca port; the printed SMK label -> the FM-1's), as the
+ * labels say where they can: the bottom row the sound, left to right, then the loop: PATCH = HOME (the presets'
+ * macros), PARA = EDIT, FX = SEL (the effects), SEQ, SEQ PLAY = PLAY, SEQ REC = REC; the top row: ARP, NOTE
+ * REPEAT = FX (the punches' page: the pads play them), SCALE = ENV, CHORD = LFO, GLOBE = GLO, BT = SAVE;
+ * OCTAVE- / + as printed. KNOB BANK, FADER BANK, < and > are the SMK's
  * own (plat.h BX_*). Knobs: K1 = MASTER (smk_input.h, a virtual pot), K2 = SELECT, K3 = ALGORITHM, K4 = PRESETS,
  * K5..K8 = KNOB 1..4. HARDWARE CALIBRATION (OCT- + OCT+ at power-on) teaches it again. */
 static const panel_t PANEL_DEFAULT = {
     PANEL_MAGIC,
-    {14, 8, 9, 7, 13, 10, 12, 11, 6, 15, 16, 17, 4, 5},
+    {7, 14, 8, 9, 13, 10, 12, 11, 6, 15, 16, 17, 4, 5},
     {1, 2, 3, 4, 5, 6, 7},
     {1, 1, 1, 1, 1, 1, 1},
 };
