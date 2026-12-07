@@ -13,15 +13,15 @@ one has tried them yet. Make the backup below before anything else.
 | --- | --- |
 | **Keys** | All 37 play, with velocity. The middle 27 (F3 to G5) do everything the FM-1's keys do: punches, steps, typing a name. The five at each end play more notes. |
 | **Top row of pads** | The drums, by hand, over the band: KICK, SNARE, CLAP, HAT, OPEN HAT, TICK. Each pad flashes when the band hits it too. |
-| Pad 7, held | **BREAK**: the band's drums go quiet while you hold it. |
+| Pad 7, held | **BREAK**: the band's drums go quiet while you hold it. Violet, like pad 8: they're switches, not drums. |
 | Pad 8, held | **NO BASS**: the bass goes quiet while you hold it. |
 | **Bottom row of pads** | The punches, while held: HALF, DOUBLE, STOP, REVERSE, REPEAT, GATE, CRUSH, WOBBLE. Press hard and keep it there for **MORE** (a hard hit alone doesn't count). Hold **>** as well for **TWIST**. Hold **KNOB BANK** as you hit one of the first three to get GRAIN, SWEEP or WASH instead. |
 | **Pads with SEQ open** | The 16 steps of the bar on show: a pad puts a note on its step, or takes it away. |
-| **Faders** | The mix: the voices, the drums, the bass, the walls (the reverb). The three levels have a mixer's taper. **FADER BANK** switches them to the macros: EYES, BITE, NERVES, ROOM. A fader only takes over once you move it past where the sound already is; its drawer shows where that is. |
+| **Faders** | The open page's four knobs: on the filter's page, cutoff, resonance, kind and drive; on the envelope's, attack, decay, sustain, release; and so on. On a page without four plain settings (the macros, the mixer, the loop, the punches, the settings), they're the mix: the voices, the drums, the bass, the walls (the reverb), the three levels with a mixer's taper. **FADER BANK** keeps them on the mix whatever the page (lit). A fader only takes over once you move it past where the sound already is; the page's drawer shows where that is. |
 | **Wheels** | Pitch bend, and the mod wheel adds vibrato. |
 | **K1** | Volume (the FM-1's MASTER). Its level shows at the top of the screen as you turn it. |
 | **K2, K3, K4** | The band's tape, ALGORITHM, PRESETS, as on the FM-1. |
-| **K5 to K8** | The four knobs of whatever page is open. |
+| **K5 to K8** | The macros, always: EYES, BITE, NERVES, ROOM. Where the knobs move something a fader can't (the loop's cursor, SAVE AS, the settings list, the punch's knobs), they do that while the page is open. |
 | **KNOB BANK** | Tap: the band's knobs (tape, tempo, swing, human), lit; tap again to go back. Hold it as **SHIFT**: SHIFT + SEQ REC undoes the last take, SHIFT + SEQ twice clears the loop, SHIFT + < > nudge the tempo. |
 | **< >** | With a page open, its other pages. With none, the band's tape before or after (on the bar while playing). |
 

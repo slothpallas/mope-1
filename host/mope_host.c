@@ -526,6 +526,8 @@ static int expect(const char *what, const char *val)
     else if (!strcmp(what, "xp"))
         got = (int)proj.xp;
 #if BOARD_SMK37
+    else if (!strcmp(what, "touched"))            /* the drawer's knob lit (-1 none) */
+        got = ui.touched;
     else if (!strcmp(what, "fbank"))              /* the faders: 0 the mix, 1 the macros */
         got = smk.fbank;
     else if (!strncmp(what, "armed", 5))          /* armedN: fader N has met the sound */

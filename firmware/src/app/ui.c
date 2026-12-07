@@ -1423,9 +1423,11 @@ static void midi_in(void)
  *   the bottom row: the punches, held (HALF DOUBLE STOP REVERSE REPEAT GATE CRUSH WOBBLE; SHIFT as a pad goes
  *     down: GRAIN SWEEP WASH on the first three), pressed hard and held there: MORE, > held: TWIST;
  *   SEQ open: the 16 pads are the bar's steps (as the white keys);
- *   the faders: the mix (the voices, the drums, the bass, the walls; the levels with an audio taper); FADER BANK:
- *     the macros (EYES BITE NERVES ROOM). A fader takes over only once it passes where the sound is (its drawer
- *     shows where);
+ *   K5..K8: the macros (EYES BITE NERVES ROOM), on any page (but the loop's, SAVE AS, the settings', the punch's:
+ *     there they do the page's job);
+ *   the faders: the open page's four knobs; on a page without (the macros, the mixer...), or with FADER BANK: the
+ *     mix (the voices, the drums, the bass, the walls; the levels with an audio taper). A fader takes over only
+ *     once it passes where the sound is (the page's drawer shows where);
  *   KNOB BANK tapped: the band's knobs (tape, tempo, swing, human), again: back; held: SHIFT (SHIFT + SEQ REC:
  *     undo the take, SHIFT + SEQ twice: clear the loop, SHIFT + < >: the tempo);
  *   < >: a drawer's pages; no drawer: the band's tape (on the bar);
@@ -1433,9 +1435,9 @@ static void midi_in(void)
 enum { SMK_PAD_DRUMS = 6, SMK_PAD_BREAK = 6, SMK_PAD_NOBASS = 7, SMK_PAD_PU0 = 8 };
 static const int8_t SMK_PAD_PU[2][8] = {{PU_HALF, PU_DOUBLE, PU_STOP, PU_REVERSE, PU_REPEAT, PU_GATE, PU_CRUSH, PU_WOBBLE},
                                         {PU_GRAIN, PU_SWEEP, PU_WASH, PU_REVERSE, PU_REPEAT, PU_GATE, PU_CRUSH, PU_WOBBLE}};
-static const uint8_t SMK_FADER_PAR[2][NFADERS] = {{P_SYNTH, P_DRUMS, P_BASS, P_REVERB}, {P_MEYES, P_MBITE, P_MNERVE, P_MROOM}};
-static const char *const SMK_FADER_SAID[2][NFADERS] = {{"THE VOICES.", "THE DRUMS.", "THE BASS.", "THE WALLS."},
-                                                       {"EYES.", "BITE.", "NERVES.", "ROOM."}};
+static const uint8_t SMK_MIX_PAR[NFADERS] = {P_SYNTH, P_DRUMS, P_BASS, P_REVERB};
+static const char *const SMK_MIX_SAID[NFADERS] = {"THE VOICES.", "THE DRUMS.", "THE BASS.", "THE WALLS."};
+static const char *const SMK_MACRO_SAID[4] = {"EYES.", "BITE.", "NERVES.", "ROOM."};
 /* a punch pad's pressure: MORE only when pressed hard and held there (not the hit itself, not a wobble) */
 #define SMK_PU_SETTLE_MS 250u          /* the hit's own spike: ignored this long */
 #define SMK_PU_MORE_ON 104             /* smoothed pressure (0..127) to reach ... */
@@ -1450,7 +1452,8 @@ static struct {
     uint8_t pad_pr[NPADS];             /* a punch pad's pressure, smoothed */
     uint32_t pad_t[NPADS];             /* when it was hit */
     uint32_t over_t[NPADS];            /* since when it has been over MORE's line (0: it isn't) */
-    uint8_t fbank;                     /* 0 the mix, 1 the macros */
+    uint8_t fbank;                     /* FADER BANK: 0 the faders follow the page, 1 they stay on the mix */
+    uint8_t fpar[NFADERS];             /* the parameter a fader moved last (another: it must meet it again) */
     uint8_t armed[NFADERS];            /* the fader has met the sound: it sets it */
     int16_t fset[NFADERS];             /* what it set last (another change: it must meet it again) */
     int8_t flast[NFADERS];
@@ -1578,37 +1581,78 @@ static int smk_p2f(int par)                              /* where the fader woul
     return v;
 }
 
+/* the faders follow the page: its four knobs (K5..K8 are the macros). A page without four plain settings (the
+ * macros, the mixer, the loop, the punches, SAVE AS, the settings), or FADER BANK: the mix. */
+static int smk_page_faders(void)
+{
+    const int pg = ui.page;
+    return !smk.fbank && pg != PG_MACRO && pg != PG_MIX && pg != PG_LOOP && pg != PG_PUNCH && pg != PG_SAVE &&
+           pg != PG_SETUP && PAGE_KNOB[pg][0] != K_NONE;
+}
+
 static void smk_faders(void)
 {
+    const int on_page = smk_page_faders();
     int i;
     for (i = 0; i < NFADERS; i++) {
-        const int v = plat_fader(i), par = SMK_FADER_PAR[smk.fbank][i];
+        const int v = plat_fader(i), par = on_page ? PAGE_KNOB[ui.page][i] : SMK_MIX_PAR[i];
         int t;
-        if (v < 0)
+        if (v < 0 || par == K_NONE)
             continue;
         if (smk.flast[i] < 0) {                          /* (the first reading: where it stands, nothing set) */
             smk.flast[i] = (int8_t)v;
+            smk.fpar[i] = (uint8_t)par;
             continue;
         }
-        if (smk.armed[i] && proj.par[par] != smk.fset[i])
-            smk.armed[i] = 0;                            /* changed elsewhere (a knob, a preset): meet it again */
+        if (smk.fpar[i] != par || (smk.armed[i] && proj.par[par] != smk.fset[i])) {
+            smk.armed[i] = 0;                            /* another page, or changed elsewhere: meet it again */
+            smk.fpar[i] = (uint8_t)par;
+        }
         if (v == smk.flast[i])
             continue;
         t = smk_p2f(par);
         if (!smk.armed[i] && ((smk.flast[i] - t) * (v - t) <= 0 || (v - t) * (v - t) <= 4))
             smk.armed[i] = 1;                            /* it passed where the sound is: it takes over */
         smk.flast[i] = (int8_t)v;
-        smk_drawer(smk.fbank ? PG_MACRO : PG_MIX);       /* the mixer's or the macros' drawer: where the sound is */
+        if (on_page) {                                   /* the page's drawer, that knob lit: where the sound is */
+            smk_drawer(ui.page);
+            ui.touched = (int8_t)i;
+        } else if (ui.page == PG_MACRO || ui.page == PG_MIX || !smk.fbank) {
+            smk_drawer(PG_MIX);                          /* the mixer's (a page the faders left alone stays) */
+            ui.touched = -1;
+        }
         if (!smk.armed[i]) {
             ui_caption(v < t ? "HIGHER, TO MEET IT." : "LOWER, TO MEET IT.", 600u);
             continue;
         }
         knob_set(par, smk_f2p(par, v));
         smk.fset[i] = proj.par[par];
-        if (!ui.latch)
-            ui.touched = (int8_t)(smk.fbank ? i : -1);
-        ui_caption(SMK_FADER_SAID[smk.fbank][i], 600u);
+        if (par == P_STYLE)
+            beat_changed();                              /* (a new tape: on the bar) */
+        else if (par == P_TEMPO)
+            ui.tempo_t = plat_ms() | 1u;
+        else if (on_page)
+            say_choice(par);
+        if (!on_page)
+            ui_caption(SMK_MIX_SAID[i], 600u);
     }
+}
+
+/* K5..K8: the macros, on any page (but where the knobs move something no fader can: the loop's cursor, SAVE AS,
+ * the settings' list, the punch's knobs; there they do that). 1: taken. */
+static int smk_macro_knob(int i, int32_t e)
+{
+    if (ui.panel && (ui.page == PG_LOOP || ui.page == PG_SETUP || ui.page == PG_PUNCH || ui.page == PG_SAVE))
+        return 0;
+    turn(EN_K1 + i, PAGE_KNOB[PG_MACRO][i], e);
+    ui_caption(SMK_MACRO_SAID[i], 600u);
+    if (ui.page == PG_MACRO && ui.panel) {               /* (the macros' own drawer: that dial lit) */
+        ui.touched = (int8_t)i;
+        if (ui.held_btn < 0)
+            ui.page_until = plat_ms() + STAY_MS;
+    }
+    ui.focus_t = ui.act_t = plat_ms();
+    return 1;
 }
 
 static int smk_page_step(int dir)                        /* < >: the open drawer's next or previous page (1: done) */
@@ -1695,7 +1739,7 @@ static void smk_input(uint32_t pressed, uint32_t released)
         smk.fbank ^= 1u;
         for (i = 0; i < NFADERS; i++)
             smk.armed[i] = 0;
-        ui_caption(smk.fbank ? "FADERS: EYES BITE NERVES ROOM." : "FADERS: THE MIX.", 1200u);
+        ui_caption(smk.fbank ? "FADERS: THE MIX." : "FADERS: THE PAGE.", 1200u);
     }
     if (pressed >> BX_LEFT & 1u)
         smk_arrow(-1);
@@ -1751,8 +1795,8 @@ static void smk_input(uint32_t pressed, uint32_t released)
     }
 }
 
-/* the pads' colours: the drums a cold glow that flares on each hit (the band's too), BREAK / NO BASS lit while
- * held; the punches dim, bright while held (warm: they hurt). SEQ open: the bar's steps (the cursor bright, a
+/* the pads' colours: the drums a cold glow that flares on each hit (the band's too), BREAK / NO BASS violet, lit
+ * while held; the punches dim, bright while held (warm: they hurt). SEQ open: the bar's steps (the cursor bright, a
  * step with a note dim). */
 static void smk_leds(void)
 {
@@ -1779,7 +1823,7 @@ static void smk_leds(void)
         smk.pad_flash[i] = (uint8_t)(f > 24u ? f - 24u : 0u);
     }
     for (i = SMK_PAD_DRUMS; i < SMK_PAD_PU0; i++)
-        rgb[i] = smk.pad_down[i] ? 0x305078u : 0x02040Au;
+        rgb[i] = smk.pad_down[i] ? 0x7020A0u : 0x0E0418u;  /* (BREAK, NO BASS: switches, not drums: violet) */
     for (i = SMK_PAD_PU0; i < NPADS; i++)
         rgb[i] = smk.pad_pu[i] >= 0 ? ((smk.pad_mods[i] & PM_MORE) ? 0xA03010u : 0x602008u) : 0x0A0402u;
     plat_pad_leds(rgb);
@@ -1923,6 +1967,10 @@ static void input(void)
                 ui.focus_t = ui.act_t = plat_ms();
                 continue;
             }
+#if BOARD_SMK37
+            if (smk_macro_knob((int)i, e))
+                continue;                                /* (K5..K8: the macros; the faders: the page) */
+#endif
             if (ui.page == PG_LOOP && i < 3)             /* the cursor: step, note; the note's length */
                 seq_knob((int)i, e);
             else
@@ -1948,7 +1996,7 @@ static void leds(void)
         b |= 1u << B_ARP;
 #if BOARD_SMK37
     if (smk.fbank)
-        b |= 1u << BX_FBANK;                             /* the faders on the macros: FADER BANK lit */
+        b |= 1u << BX_FBANK;                             /* the faders kept on the mix: FADER BANK lit */
     if (ui.panel && ui.page == PG_DECK)
         b |= 1u << BX_KBANK;                             /* the band's knobs: KNOB BANK lit */
     smk_leds();

@@ -17,9 +17,10 @@ MOPE-1 for the M-VAVE SMK-37, and every control on it has a job.
 - **Punches on the pads.** The bottom row holds HALF, DOUBLE, STOP, REVERSE, REPEAT, GATE, CRUSH and
   WOBBLE. Press hard and keep it there for MORE (a hard hit alone doesn't count), and hold > for TWIST.
   With SEQ open, the pads are the bar's 16 steps.
-- **Faders for the mix.** The faders set the voices, the drums, the bass and the room. With FADER BANK
-  they set the macros instead. A fader waits until you move it past the sound's current value, so
-  nothing jumps.
+- **Macros on the knobs, the page on the faders.** K5 to K8 are always EYES, BITE, NERVES and ROOM.
+  The faders are the open page's four knobs (the filter's, the envelope's...), and the mix where a page
+  has none; FADER BANK keeps them on the mix. A fader waits until you move it past the sound's current
+  value, so nothing jumps.
 - **All 37 keys play, with velocity.** The wheels bend and add vibrato.
 - **The buttons do what they say.** FX opens the effects, PATCH the macros, PARA the filter, SCALE and
   CHORD the envelopes and LFOs.

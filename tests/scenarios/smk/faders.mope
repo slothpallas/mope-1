@@ -1,23 +1,20 @@
-# SMK-37, the faders: the mix (the voices, the drums, the bass, the room); FADER BANK: the macros (EYES BITE
-# NERVES ROOM). A fader takes over only once it passes where the sound is: nothing jumps, not at power-on, not
-# after a preset or a knob moved the same thing.
+# SMK-37, the faders and K5..K8. K5..K8 are the macros (EYES BITE NERVES ROOM) on any page. The faders follow
+# the open page: its four knobs; on a page without four plain settings (the macros, the mixer...), or with
+# FADER BANK, the mix (the voices, the drums, the bass, the walls). A fader takes over only once it passes where
+# the sound is: nothing jumps, not at power-on, not on another page, not after a knob moved the same thing.
 wait 400
-# where it stands at power-on: read, nothing set
+# the macros' page (the start): the faders are the mix. Where it stands at power-on: read, nothing set
 fader 1 0
 expect armed1 0
-mark
 fader 1 10
 expect armed1 0
-# below the drums' level: they stay as they were
 expect par26 >10
-shot 00_meet_it.png
-# (its drawer shows where the sound is, while it isn't there yet)
+# (the mixer's drawer shows where the sound is, while it isn't there yet)
 expect page 8
-# up past it: it takes over
+shot 00_meet_it.png
 fader 1 127
 expect armed1 1
 expect par26 100
-expect page 8
 expect panel 1
 shot 01_mix.png
 # the levels have an audio taper: half way, a quarter of the gain
@@ -25,27 +22,35 @@ fader 1 64
 expect par26 25
 fader 1 30
 expect par26 6
-# the macros
-tap FBANK
-expect fbank 1
-expect armed1 0
+# K5 (the host's K1): EYES, wherever you are; the page stays
+expect par70 50
+spin K1 8
+expect par70 58
+expect page 8
+# the filter's page: the faders are its knobs (cutoff first); the knobs are still the macros
+wait 3500
+tap EDIT
+expect page 1
 fader 0 0
 fader 0 127
 expect armed0 1
-expect par70 100
-expect page 18
-shot 02_eyes.png
-# a knob moves EYES: the fader lets go until it meets it again
-spin K1 -8
-wait 50
-expect par70 92
-expect armed0 0
-fader 0 120
-expect armed0 0
-expect par70 92
-fader 0 100
-expect armed0 1
-# back to the mix: the drums where they were left
+expect par4 >90
+expect touched 0
+shot 02_eyes_page.png
+spin K2 4
+expect par71 54
+expect page 1
+# fader 2 was the drums: on this page it is the resonance, so it must meet it first
+fader 1 31
+expect armed1 0
+expect par26 6
+# FADER BANK: the faders stay on the mix, whatever the page (the page stays)
+tap FBANK
+expect fbank 1
+fader 1 0
+fader 1 127
+expect armed1 1
+expect par26 100
+expect page 1
 tap FBANK
 expect fbank 0
-expect par26 6

@@ -44,6 +44,10 @@ mark
 wait 1000
 expect kicks_new 0
 shot 01_break.png
+# (BREAK, NO BASS: violet, not the drums' blue; lit while held)
+expect padr6 >90
+expect padb6 >140
+expect padr7 <30
 pad 7 100
 wait 50
 expect mute 3
