@@ -523,6 +523,8 @@ static int expect(const char *what, const char *val)
         got = ui.panel;
     else if (!strcmp(what, "latch"))              /* a page pressed twice: it stays until HOME */
         got = ui.latch;
+    else if (!strcmp(what, "room"))               /* the room as drawn (its Size and ROOM), 0..100 */
+        got = (int)(room_seen() * 100.0f + 0.5f);
     else if (!strcmp(what, "xp"))
         got = (int)proj.xp;
 #if BOARD_SMK37

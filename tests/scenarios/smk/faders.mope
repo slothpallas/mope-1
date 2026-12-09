@@ -27,6 +27,12 @@ expect par70 50
 spin K1 8
 expect par70 58
 expect page 8
+# K8: ROOM, and the room shows it while nothing rings out: the walls out, the blob smaller in it
+expect room 62
+spin K4 50
+expect room 92
+spin K4 -50
+expect room 62
 # the filter's page: the faders are its knobs (cutoff first); the knobs are still the macros
 wait 3500
 tap EDIT
@@ -40,6 +46,8 @@ shot 02_eyes_page.png
 spin K2 4
 expect par71 54
 expect page 1
+# (the four macro dials over the drawer a moment, BITE lit)
+shot 03_macro_strip.png
 # fader 2 was the drums: on this page it is the resonance, so it must meet it first
 fader 1 31
 expect armed1 0

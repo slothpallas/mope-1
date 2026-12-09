@@ -92,6 +92,9 @@ static float pn(int p)
     }
     return v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v;
 }
+/* the room as it looks: its Size, and ROOM (the macro) on top, so ROOM shows while nothing rings out (its
+ * reverb only shows on a sound): up, the walls go out and the blob is smaller in it; down, they close in */
+static float room_seen(void) { return mm_clampf(pn(P_SIZE) + 0.3f * mac(P_MROOM), 0.0f, 1.0f); }
 static inline float approach(float v, float to, float k) { return v + (to - v) * (k > 1.0f ? 1.0f : k); }
 static inline float lerpf(float a, float b, float t) { return a + (b - a) * t; }
 
@@ -242,7 +245,7 @@ static void draw_drips(void)
 
 static void draw_room(const geo_t *g)
 {
-    const float size = pn(P_SIZE), voidness = mm_clampf((size - 0.82f) / 0.18f, 0.0f, 1.0f);
+    const float size = room_seen(), voidness = mm_clampf((size - 0.82f) / 0.18f, 0.0f, 1.0f);
     const int32_t ab = (int32_t)g->ab;
     const int32_t x0 = (int32_t)(g->rcx - g->bw), x1 = (int32_t)(g->rcx + g->bw);
     const int32_t y0 = (int32_t)(g->vy - g->bh), y1 = (int32_t)(g->vy + g->bh);
@@ -335,23 +338,30 @@ static void draw_room(const geo_t *g)
     }
 }
 
-/* the reverb's waves: ripples on the floor, out to the walls and back (warm on the way back) */
+/* the reverb's waves: ripples on the floor, out to the walls and back (warm on the way back). Pixel rings: 2 x 2
+ * blocks on a 2-pixel grid, unbroken, fading in steps of colour (not thinned out to dust) */
 static void draw_waves(const geo_t *g)
 {
     int i;
     for (i = 0; i < 6; i++) {
-        const float rx = bs.wave[i].r, ry = bs.wave[i].r * 0.2f;
-        float a;
+        const float rx = bs.wave[i].r, ry = bs.wave[i].r * 0.2f, a = bs.wave[i].a;
+        const int back = bs.wave[i].dir < 0.0f;
+        uint8_t c;
+        int32_t lx = -999, ly = -999;
         int k, n;
-        if (!bs.wave[i].on)
+        if (!bs.wave[i].on || a < 0.12f)
             continue;
-        a = bs.wave[i].a;
-        n = (int)(rx * 5.0f) + 12;
+        c = a > 0.55f ? (back ? PC_CORAL : PC_RAIN2) : a > 0.3f ? (back ? PC_EMBER : PC_RAIN) : PC_GRID;
+        n = (int)(rx * 8.0f) + 16;                       /* (enough points: no gaps) */
         for (k = 0; k < n; k++) {
             const float t = (float)k / (float)n;
-            const int32_t x = (int32_t)(g->cx + rx * mm_cosf(t * MM_TWO_PI)), y = (int32_t)(g->floor + ry * mm_sin_turns(t));
-            if (y < (int32_t)g->ab && px_dith4(x, y) + 0.5f < a)
-                px_pset(x, y, bs.wave[i].dir < 0.0f ? PC_CORAL : PC_RAIN2);
+            const int32_t x = (int32_t)(g->cx + rx * mm_cosf(t * MM_TWO_PI)) & ~1,
+                          y = (int32_t)(g->floor + ry * mm_sin_turns(t)) & ~1;
+            if ((x == lx && y == ly) || y + 1 >= (int32_t)g->ab)
+                continue;
+            lx = x;
+            ly = y;
+            px_rect(x, y, 2, 2, c);
         }
     }
 }
@@ -1737,16 +1747,15 @@ static void schem_mumble(const drawer_t *p)              /* its peak, where it i
                     (((sy_tel.drums_on ? sy_tel.step : (int)(beats * 4.0f)) & 7) == i) ? PC_SPEC : PC_WALL2);
 }
 
-static void schem_macro(const drawer_t *p)               /* the macros: four dials, the middle the sound as it is made */
+/* the four macro dials, centred on row cy; dial `lit` (0..3, -1 none) is the one being turned */
+static void macro_dials(int32_t cy, int lit_k)
 {
     static const int8_t KP[4] = {P_MEYES, P_MBITE, P_MNERVE, P_MROOM};   /* (one quiet colour, the drawer's: the blob shows what they do) */
-    const uint32_t since = plat_ms() - ui.focus_t;
-    const int32_t cy = (p->gy0 + p->gy1) / 2 + 2;
     int k, j;
     for (k = 0; k < 4; k++) {
         const int32_t cx = 14 + k * 30;
         const float v = mac(KP[k]), a = 0.375f * v;      /* (-1 .. 1: three quarters of a turn, the middle up) */
-        const int hot = ui.touched == k && since < 1500u;
+        const int hot = lit_k == k;
         for (j = 0; j <= 40; j++) {                      /* the ring, two thick, lit from the middle to where it is */
             const float u = -1.0f + (float)j / 20.0f, t = 0.375f * u;
             const int lit = v >= 0.0f ? (u >= 0.0f && u <= v + 0.02f) : (u <= 0.0f && u >= v - 0.02f);
@@ -1762,6 +1771,24 @@ static void schem_macro(const drawer_t *p)               /* the macros: four dia
         px_rect(cx - 1, cy - 1, 2, 2, hot ? PC_WHITE : PC_BLOB2);
     }
 }
+
+static void schem_macro(const drawer_t *p)               /* the macros: four dials, the middle the sound as it is made */
+{
+    macro_dials((p->gy0 + p->gy1) / 2 + 2, plat_ms() - ui.focus_t < 1500u ? ui.touched : -1);
+}
+
+#if BOARD_SMK37
+/* the SMK-37's K5..K8 turn the macros over any page: while one turns, the four dials in a strip at the bottom,
+ * over the drawer, that one lit (the macros' own drawer open: it shows them already) */
+static void draw_macro_strip(void)
+{
+    if (!ui.mac_t || plat_ms() - ui.mac_t >= 1500u || (ui.panel && ui.page == PG_MACRO))
+        return;
+    px_rect(0, PX_H - 24, PX_W, 24, PC_BG0);
+    px_rect(0, PX_H - 25, PX_W, 1, PC_GRID);
+    macro_dials(PX_H - 11, ui.mac_k);
+}
+#endif
 
 static void schem_setup(const drawer_t *p)               /* the glide: a note sliding to the next */
 {
@@ -2237,7 +2264,7 @@ static void animate(const geo_t *g)
     /* waves: out to the walls (they flare), back, weaker each time (Size: how much comes back) */
     for (i = 0; i < 6; i++)
         if (bs.wave[i].on) {
-            const float wall = g->bw > g->r + 3.0f ? g->bw : g->r + 3.0f, keep = 0.35f + 0.6f * pn(P_SIZE);
+            const float wall = g->bw > g->r + 3.0f ? g->bw : g->r + 3.0f, keep = 0.35f + 0.6f * room_seen();
             bs.wave[i].r += bs.wave[i].dir * dt * 55.0f;
             if (bs.wave[i].dir > 0.0f && bs.wave[i].r >= wall) {
                 bs.wave[i].dir = -1.0f;
@@ -2785,7 +2812,7 @@ static void blob_draw(void)
     geo_t g;
     float sqx = 1.0f, sqy = 1.0f, bobx = 0.0f, boby = 0.0f, pa;
     float lfo_ph;
-    const float size = pn(P_SIZE), lfo = lfo_drawn(0, &lfo_ph);   /* (the first LFO, as drawn: see lfo_drawn) */
+    const float size = room_seen(), lfo = lfo_drawn(0, &lfo_ph);   /* (the first LFO, as drawn: see lfo_drawn) */
     float depth = pn(P_LFODEPTH);
     bs.dt = bs.last_ms ? (float)(now - bs.last_ms) * 0.001f : 0.033f;
     if (bs.dt > 0.1f)
@@ -2976,6 +3003,9 @@ static void blob_draw(void)
     draw_idle_macros();
     draw_panel(&g);
     draw_punch_knobs(&g);
+#if BOARD_SMK37
+    draw_macro_strip();
+#endif
     draw_xp();
     draw_caption();
     px_present();

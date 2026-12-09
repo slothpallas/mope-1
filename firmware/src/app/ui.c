@@ -311,6 +311,8 @@ static struct {
     uint32_t tempo_t;                  /* the tempo just changed (turned, tapped, a clock found): its number shows */
 #if BOARD_SMK37
     uint32_t vol_t;                    /* the SMK-37's volume knob just turned: its level shows */
+    uint32_t mac_t;                    /* a macro knob (K5..K8) just turned: the dials show, mac_k lit */
+    int8_t mac_k;
 #endif
     uint8_t mute;                      /* SY_MUTE_*: the drums, the bass, the loop quiet (not saved) */
     int8_t pat_next;                   /* a pattern asked for, waiting for the bar (-1 none) */
@@ -1646,6 +1648,8 @@ static int smk_macro_knob(int i, int32_t e)
         return 0;
     turn(EN_K1 + i, PAGE_KNOB[PG_MACRO][i], e);
     ui_caption(SMK_MACRO_SAID[i], 600u);
+    ui.mac_t = plat_ms() | 1u;                           /* (the four dials, a moment: blob.c) */
+    ui.mac_k = (int8_t)i;
     if (ui.page == PG_MACRO && ui.panel) {               /* (the macros' own drawer: that dial lit) */
         ui.touched = (int8_t)i;
         if (ui.held_btn < 0)

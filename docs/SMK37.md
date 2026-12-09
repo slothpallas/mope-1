@@ -21,7 +21,7 @@ one has tried them yet. Make the backup below before anything else.
 | **Wheels** | Pitch bend, and the mod wheel adds vibrato. |
 | **K1** | Volume (the FM-1's MASTER). Its level shows at the top of the screen as you turn it. |
 | **K2, K3, K4** | The band's tape, ALGORITHM, PRESETS, as on the FM-1. |
-| **K5 to K8** | The macros, always: EYES, BITE, NERVES, ROOM. Where the knobs move something a fader can't (the loop's cursor, SAVE AS, the settings list, the punch's knobs), they do that while the page is open. |
+| **K5 to K8** | The macros, always: EYES, BITE, NERVES, ROOM. While one turns, the four dials show at the bottom of the screen, that one lit. Where the knobs move something a fader can't (the loop's cursor, SAVE AS, the settings list, the punch's knobs), they do that while the page is open. |
 | **KNOB BANK** | Tap: the band's knobs (tape, tempo, swing, human), lit; tap again to go back. Hold it as **SHIFT**: SHIFT + SEQ REC undoes the last take, SHIFT + SEQ twice clears the loop, SHIFT + < > nudge the tempo. |
 | **< >** | With a page open, its other pages. With none, the band's tape before or after (on the bar while playing). |
 
