@@ -17,6 +17,8 @@ MOPE-1 for the M-VAVE SMK-37, and every control on it has a job.
 - **Punches on the pads.** The bottom row holds HALF, DOUBLE, STOP, REVERSE, REPEAT, GATE, CRUSH and
   WOBBLE. Press hard and keep it there for MORE (a hard hit alone doesn't count), and hold > for TWIST.
   With SEQ open, the pads are the bar's 16 steps.
+- **Sharper wavetables.** The wavetable's lines on the Body and Shadow pages are drawn at the screen's full
+  resolution: thin and exact, not blocky. The drawer behind them is plain dark, with no lines across it.
 - **ROOM shows.** Turning ROOM up pushes the room's walls out and the blob gets smaller in it; down,
   they close in. Before, it only showed while something rang out.
 - **Macros on the knobs, the page on the faders.** K5 to K8 are always EYES, BITE, NERVES and ROOM,
