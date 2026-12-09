@@ -600,7 +600,7 @@ if (!document.documentElement.classList.contains("framed")) {
   addEventListener("beforeunload", (e) => { if (writing) { e.preventDefault(); e.returnValue = ""; } });
   const unpack = (raw, name) => {                                    // a .fwsc: its identity, and the image the FM-1 reads
     const product = productOf(raw);
-    if (!/^FM-1_\d+$/.test(product)) throw new Error(`${name} isn't an FM-1 firmware file`);
+    if (!/^(FM-1|SMK-37 Pro|SMK-37 Elite|MKE-P37)_\d+$/.test(product)) throw new Error(`${name} isn't an FM-1 or SMK-37 firmware file`);
     return { image: logicalImage(raw), product };
   };
 
@@ -658,7 +658,7 @@ if (!document.documentElement.classList.contains("framed")) {
       const midway = await updater.find((id) => /^ota-/i.test(id.model));
       if (midway) {                                                    // already in update mode: finish that write
         midway.link.close();
-        if (await updater.resume(pkg.image, progress)) progress("done", pkg.product);
+        if (await updater.resume(pkg.image, progress, pkg.product)) progress("done", pkg.product);
         else say(WHY.stopped);
       } else await updater.install(pkg.image, pkg.product, progress);
     } catch (e) {

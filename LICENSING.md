@@ -20,6 +20,7 @@ documentation. Copyright (C) 2026 slothpallas.
 | What | Origin | Licence |
 | --- | --- | --- |
 | Drivers and start-up: `firmware/hal/`, `firmware/loader/` (the update loader, unchanged), `firmware/src/{libc,lcd,gfx,usb,storage,ota,midi_uart}.c`, `firmware/crt0.S`, `firmware/app.ld`; the tools in `tools/` (build, package, install, rescue, font); the installer's protocol `web/fm1{ota,pkg}.js` | [Felucca](https://github.com/hugelton/Felucca), Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments, as changed for [X0X](https://github.com/charlesvestal/fm1-x0x), [FoMni](https://github.com/charlesvestal/fm1-fomni) and [FiMba-1](https://github.com/jadamsowers/fm1-fimba) (USB names changed here) | GPL-3.0-only |
+| The SMK-37 board layer: `firmware/hal/smk_input.h`, the SMK-37 parts of `firmware/hal/fm1_lcd_hw.h`, `firmware/hal/fm1_flash_map.h`, `firmware/src/lcd.c` (the pad lights), `firmware/loader/`, `firmware/src/ota.c`, and `tools/fm1pkg_make.py`'s SMK-37 table (changed here: the pads queue their own hits, MOPE-1's store and its owner tag) | [fm1-to-smk37](https://github.com/genkigenki/fm1-to-smk37) and Felucca's `smk37` branch by genkigenki | GPL-3.0-only |
 | The app's frame: `firmware/src/app/{panel,plat_fm1,main_fm1}.c`, `firmware/src/main.c`, `app.h`, `project.c`, and in `ui.c` the page bands, knob acceleration and autosave | FoMni and FiMba-1, from X0X and Felucca | GPL-3.0-only |
 | The simulator's shape (a scripted FM-1 on the host) and the scenario commands; the CI workflow (`.github/workflows/web.yml`) | FiMba-1 / FoMni | GPL-3.0-only |
 | Platform tests: `tests/host/{encoder,uac,trs}_test.c`, `tests/{storage,ota,ldr}_test.c`, `tests/install_test.py`, `tests/web/` (a simulated FM-1 for the installer) | FoMni / Felucca | GPL-3.0-only |
@@ -34,7 +35,7 @@ documentation. Copyright (C) 2026 slothpallas.
 
 ## Trademarks
 
-"Felucca" and "Hügelton Instruments" are names of Hügelton Instruments. "M-VAVE" and "FM-1" are
+"Felucca" and "Hügelton Instruments" are names of Hügelton Instruments. "M-VAVE", "FM-1", "SMK-37" and "MKE-P37" are
 trademarks of their respective owners. MOPE-1 is independent firmware, not affiliated with, endorsed
 by or supported by any of them.
 

@@ -8,10 +8,17 @@
 #include "fm1_sys.h"
 #include "fm1_irq.h"
 #include "fm1_guard.h"
+#include "fm1_cc.h"
+#if BOARD_SMK37
+#include "smk_input.h"           /* the SMK-37's keys, pads, knobs, faders, wheels, LEDs (and its fm1_adc stand-ins) */
+#else
 #include "fm1_input.h"
+#endif
 #include "fm1_timer.h"
 #include "fm1_audio.h"
+#if !BOARD_SMK37
 #include "fm1_adc.h"
+#endif
 #include "fm1_lcd_hw.h"
 #include "fm1_flash.h"
 #include "fm1_xip.h"
@@ -42,7 +49,14 @@ static inline int32_t clamp(int32_t v, int32_t lo, int32_t hi) { return v < lo ?
 #define USB_MIDI_STAMP() fm1_ms      /* real-time MIDI stamped on arrival: a clock's tempo is measured from it */
 #include "usb.c"
 #ifndef OM_TRS
+#if BOARD_SMK37
+#define OM_TRS 0                  /* the SMK-37 has no TRS MIDI IN: PH8 is a key-matrix row there */
+#else
 #define OM_TRS 1                  /* MIDI IN on the TRS jack */
+#endif
+#endif
+#if BOARD_SMK37 && OM_TRS
+#error "SMK-37: PH8 is a matrix row, never a UART RX"
 #endif
 #if OM_TRS
 #include "midi_uart.c"

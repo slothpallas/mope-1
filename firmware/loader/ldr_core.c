@@ -23,9 +23,20 @@
  *   ldr_progress(done, total)
  * plus the ota.c hooks (frames, time, idle). */
 #define LDR_APP_LO 0x4000u
+#if BOARD_SMK37
+/* SMK-37: the app area up to the stock PRCT end; records only in the VM below BTIF / USRTRIM (0xC0000..0xC1FFF,
+ * the key calibration), never in MOPE-1's own store objects at its bottom (storage.c, 0x9D000..0xA3FFF) */
+#define LDR_APP_HI 0x9D000u
+#define LDR_REC_LO 0x9D000u
+#define LDR_REC_HI 0xC0000u
+#define LDR_KEEP_LO 0x9D000u
+#define LDR_KEEP_HI 0xA4000u
+_Static_assert(LDR_REC_HI <= 0xC0000u && LDR_REC_LO >= LDR_APP_HI, "SMK loader windows must stay below BTIF");
+#else
 #define LDR_APP_HI 0x93000u
 #define LDR_REC_LO 0x93000u                     /* update records live above the app ... */
 #define LDR_REC_HI 0xFC000u                     /* ... and below Felucca's globals */
+#endif
 
 static int ldr_fread(uint32_t off, void *p, uint32_t n);
 static int ldr_erase(uint32_t off);
@@ -87,6 +98,10 @@ static int ldr_session(void)
         return rc;
     if (!fl_off || fl_size < LDR_APP_HI)
         return -3;
+#if BOARD_SMK37
+    if (fl_size != LDR_APP_HI)
+        return -3;                                       /* another board's package (its app area another size) */
+#endif
     /* 2. the package's app area must decrypt with this chip's key */
     if ((rc = ldr_chip_key(&key)) != 0)
         return -40 + rc;
@@ -130,6 +145,10 @@ static int ldr_session(void)
         uint8_t r[80];
         if (ldr_fread(s - 0x100u, r, 80))
             break;
+#if BOARD_SMK37
+        if (s > LDR_KEEP_LO && s <= LDR_KEEP_HI)
+            continue;                                    /* MOPE-1's saved objects: never a record */
+#endif
         if (ota_rd16(r + 6) == 0x5441u && ota_rd16(r) && ota_rd16(r) == ota_crc16(r + 2, 78, 0))
             ldr_erase(s - 0x1000u);
     }

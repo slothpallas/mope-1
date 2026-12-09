@@ -1,0 +1,111 @@
+# SMK-37, KNOB BANK and the arrows. KNOB BANK tapped: the band's knobs (tape, tempo, swing, human), lit; again:
+# back. Held, it is SHIFT: SHIFT + SEQ REC undoes the last take, SHIFT + SEQ twice clears the loop, SHIFT + < >
+# the tempo. < >: a drawer's pages; with none open, the band's tape. SEQ open: the pads are the bar's steps.
+# The volume knob (K1): its level shows a moment.
+wait 400
+# KNOB BANK: the band's page, and back (to the blob: nothing was open)
+tap KBANK
+expect page 6
+expect panel 1
+shot 00_band.png
+tap KBANK
+expect panel 0
+# from an open page: back to it
+tap SEL
+expect page 5
+tap KBANK
+expect page 6
+tap KBANK
+expect page 5
+wait 3500
+expect panel 0
+# < >, no drawer: the band's tape, the next and back
+expect par24 11
+tap >
+expect par24 12
+expect page 6
+wait 3500
+tap <
+expect par24 11
+# SHIFT + > <: the tempo, its number big; KNOB BANK let go after: not a tap (no band page)
+wait 3500
+expect par25 84
+press KBANK
+tap >
+tap >
+release KBANK
+expect par25 86
+expect panel 0
+shot 01_tempo.png
+press KBANK
+tap <
+release KBANK
+expect par25 85
+# a take, then SHIFT + SEQ REC: undone
+tap PLAY
+wait 300
+tap REC
+outer 33 100
+wait 200
+outer 33 up
+key 12 down
+wait 200
+key 12 up
+wait 300
+tap REC
+# (the outer key's note too)
+expect loopn 2
+press KBANK
+tap REC
+release KBANK
+expect loopn 0
+expect rec 0
+# another; SHIFT + SEQ once only asks (the loop stays, nothing opens); twice: gone
+tap REC
+key 15 down
+wait 200
+key 15 up
+wait 300
+tap REC
+expect loopn 1
+press KBANK
+tap SEQ
+release KBANK
+expect loopn 1
+expect latch 0
+shot 02_clear_ask.png
+press KBANK
+tap SEQ
+release KBANK
+expect loopn 0
+# SEQ open: the pads are the steps (a pad: a note on that step; again: gone)
+tap PLAY
+wait 200
+tap SEQ
+wait 200
+expect page 10
+pad 4 100
+pad 4 up
+wait 100
+expect loopn 1
+expect curstep 4
+expect padr4 >80
+shot 03_pad_steps.png
+pad 4 100
+pad 4 up
+wait 100
+expect loopn 0
+# (and no drum played)
+mark
+pad 0 100
+pad 0 up
+wait 100
+expect kicks_new 0
+tap HOME
+# the volume knob: its bar shows
+master 1200
+wait 100
+shot 04_volume.png
+master 0
+wait 100
+shot 05_silent.png

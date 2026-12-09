@@ -4,6 +4,39 @@ A release is a push to `main` that changes `VERSION` to a version with no tag ye
 release build, tags the commit `vX.Y.Z` and publishes the GitHub Release with that version's notes,
 taken from its section below. Add the section in the same pull request as the `VERSION` change.
 
+## 0.6.0
+
+MOPE-1 for the M-VAVE SMK-37, and every control on it has a job.
+
+- **A second keyboard.** There are packages for the SMK-37 Pro, the SMK-37 Elite and the MKE-P37. Tried
+  on an Elite, where every control works; the Pro and MKE-P37 are the same hardware but not yet tried.
+  Read docs/SMK37.md and back up the keyboard's flash first.
+- **Drums on the pads.** The top row plays the band's kick, snare, clap, hat, open hat and tick by
+  hand, over the beat, and each pad flashes when the band hits it too. Hold the last two to make the
+  drums (**BREAK**) or the bass (**NO BASS**) go quiet.
+- **Punches on the pads.** The bottom row holds HALF, DOUBLE, STOP, REVERSE, REPEAT, GATE, CRUSH and
+  WOBBLE. Press hard and keep it there for MORE (a hard hit alone doesn't count), and hold > for TWIST.
+  With SEQ open, the pads are the bar's 16 steps.
+- **Sharper wavetables.** The wavetable's lines on the Body and Shadow pages are drawn at the screen's full
+  resolution: thin and exact, not blocky. The drawer behind them is plain dark, with no lines across it.
+- **ROOM shows.** Turning ROOM up pushes the room's walls out and the blob gets smaller in it; down,
+  they close in. Before, it only showed while something rang out.
+- **Macros on the knobs, the page on the faders.** K5 to K8 are always EYES, BITE, NERVES and ROOM,
+  and their four dials show while you turn one.
+  The faders are the open page's four knobs (the filter's, the envelope's...), and the mix where a page
+  has none; FADER BANK keeps them on the mix. A fader waits until you move it past the sound's current
+  value, so nothing jumps.
+- **All 37 keys play, with velocity.** The wheels bend and add vibrato.
+- **The buttons do what they say.** FX opens the effects, PATCH the macros, PARA the filter, SCALE and
+  CHORD the envelopes and LFOs.
+- **The band within reach.** Tap KNOB BANK for the band's knobs (tape, tempo, swing, human). With no
+  page open, < > change the tape on the next bar.
+- **SHIFT.** Hold KNOB BANK: with SEQ REC it undoes the last take, with SEQ twice it clears the loop,
+  with < > it nudges the tempo.
+- **The volume shows.** Turning K1 shows its level at the top of the screen.
+- **The installer checks the model** when it finishes a write that was cut off, so a file for the
+  other keyboard is refused.
+
 ## 0.5.0
 
 Four macros, three new effects and a bank that shows what the engine can do.

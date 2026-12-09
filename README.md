@@ -249,6 +249,12 @@ Leaving it is the same: install another firmware, or M-VAVE's, from the hub or i
 
 The package identity is `FM-1_6673` ("MOPE" on a phone keypad) followed by the version, e.g. `FM-1_6673000100` for 0.1.0. No other firmware on thefirmwarehub.com uses it. The device build runs on GitHub (the JieLi toolchain is Linux-only); [BUILDING.md](BUILDING.md) has the details.
 
+### On the M-VAVE SMK-37
+
+MOPE-1 also runs on the SMK-37 (Pro, Elite, MKE-P37). There the pads play the drums and the punches, the
+faders set the mix or the macros, and the wheels and all 37 keys play. Tried on an Elite (the Pro
+and MKE-P37 not yet): read [docs/SMK37.md](docs/SMK37.md), and make the backup it describes, before installing.
+
 ## Licence
 
 GPL-3.0-only, like the platform it runs on: see [LICENSING.md](LICENSING.md) for what is MOPE-1's and

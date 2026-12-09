@@ -46,10 +46,48 @@ static uint32_t st_crc32(const void *p, uint32_t n)   /* zlib CRC-32, 4 bits per
     return ~c;
 }
 
+#if BOARD_SMK37
+/* SMK-37: every object in FL_DATA 0x9D000..0xBAFFF (the stock VM; never near BTIF / USRTRIM 0xC0000..0xC1FFF
+ * or key_mac 0xFF000), A/B neighbours: the project 0x9D000, the panel map 0x9F000, the presets 0xA1000; the
+ * store's owner tag 0xA3000 (st_owner_check). */
+#define ST_SMK_BASE 0x9D000u
+#define ST_OWNER_OFF (ST_SMK_BASE + 2u * OBJ_NOBJ * ST_SECTOR)
+_Static_assert(OBJ_NOBJ == 3u, "SMK store: a new object needs a place");
+_Static_assert(ST_OWNER_OFF + ST_SECTOR <= FL_DATA_HI, "SMK store: past FL_DATA");
+static uint32_t st_sector(uint32_t obj, uint32_t copy)  /* flash offset of copy A (0) / B (1) */
+{
+    return ST_SMK_BASE + ((obj % OBJ_NOBJ) * 2u + (copy & 1u)) * ST_SECTOR;
+}
+
+/* The owner of the store. The area is the stock firmware's VM, so after an install it may hold the stock
+ * firmware's (or another firmware's) data, which MOPE-1 must never read as its own. The sector after the
+ * objects holds the tag "SMK37DATAMOPE1": tagged, load as ever; anything else (another tag, or none), clear
+ * the objects and write the tag. Calibration, pairing and key_mac are outside FL_DATA: never touched. Called
+ * once at boot (main_fm1.c), before any store read. */
+static uint8_t st_owner_cleared;                /* (the screen may say so) */
+static void st_owner_check(void)
+{
+    static const char WANT[16] = "SMK37DATAMOPE1";   /* zero-padded to 16 B */
+    uint8_t tag[16];
+    uint32_t i, ours = 1;
+    if (st_read(ST_OWNER_OFF, tag, 16))
+        return;
+    for (i = 0; i < 16u; i++)
+        ours &= tag[i] == (uint8_t)WANT[i];
+    if (ours)
+        return;
+    for (i = 0; i < 2u * OBJ_NOBJ; i++)
+        st_erase(ST_SMK_BASE + i * ST_SECTOR);
+    st_owner_cleared = 1;
+    st_erase(ST_OWNER_OFF);
+    st_prog(ST_OWNER_OFF, WANT, 16);
+}
+#else
 static uint32_t st_sector(uint32_t obj, uint32_t copy)  /* flash offset of copy A (0) / B (1) */
 {
     return (obj == OBJ_PANEL ? 0xDC000u : obj == OBJ_PRESETS ? 0xDE000u : 0xFC000u) + copy * ST_SECTOR;
 }
+#endif
 
 static uint8_t st_buf[ST_PAYLOAD_MAX] __attribute__((aligned(4)));
 

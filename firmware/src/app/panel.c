@@ -7,7 +7,15 @@ static const char *const B_NAME[NB] = {"FX", "SEL", "ENV", "LFO", "EDIT", "GLO",
                                         "ARP", "SEQ", "PLAY", "REC", "OCT-", "OCT+"};
 static const char *const E_NAME[NE] = {"SELECT", "ALGORITHM", "PRESETS", "KNOB 1", "KNOB 2",
                                         "KNOB 3", "KNOB 4"};
+#if BOARD_SMK37
+#define PANEL_MAGIC 0x504E5335u          /* "PNS5" (SMK-37): bump when PANEL_DEFAULT changes */
+#define PANEL_NBTN 18u                   /* matrix buttons (smk_input.h) */
+#define PANEL_NENC 8u
+#else
 #define PANEL_MAGIC 0x50414E35u          /* "PAN5": Felucca's layout, so its calibration stays valid */
+#define PANEL_NBTN 14u
+#define PANEL_NENC 7u
+#endif
 
 typedef struct {
     uint32_t magic;
@@ -17,20 +25,36 @@ typedef struct {
 } panel_t;
 panel_t panel __attribute__((section(".noinit")));
 
+#if BOARD_SMK37
+/* SMK-37 (smk_input.h button ids, as genkigenki's Felucca port; the printed SMK label -> the FM-1's), as the
+ * labels say where they can: the bottom row the sound, left to right, then the loop: PATCH = HOME (the presets'
+ * macros), PARA = EDIT, FX = SEL (the effects), SEQ, SEQ PLAY = PLAY, SEQ REC = REC; the top row: ARP, NOTE
+ * REPEAT = FX (the punches' page: the pads play them), SCALE = ENV, CHORD = LFO, GLOBE = GLO, BT = SAVE;
+ * OCTAVE- / + as printed. KNOB BANK, FADER BANK, < and > are the SMK's
+ * own (plat.h BX_*). Knobs: K1 = MASTER (smk_input.h, a virtual pot), K2 = SELECT, K3 = ALGORITHM, K4 = PRESETS,
+ * K5..K8 = KNOB 1..4. HARDWARE CALIBRATION (OCT- + OCT+ at power-on) teaches it again. */
+static const panel_t PANEL_DEFAULT = {
+    PANEL_MAGIC,
+    {7, 14, 8, 9, 13, 10, 12, 11, 6, 15, 16, 17, 4, 5},
+    {1, 2, 3, 4, 5, 6, 7},
+    {1, 1, 1, 1, 1, 1, 1},
+};
+#else
 static const panel_t PANEL_DEFAULT = {
     PANEL_MAGIC,
     {2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 0, 1},
     {0, 1, 6, 2, 3, 4, 5},
     {1, 1, 1, 1, 1, 1, 1},
 };
+#endif
 
 static int panel_valid(const panel_t *p)
 {
     uint32_t i, ok = p->magic == PANEL_MAGIC;
     for (i = 0; ok && i < NB; i++)
-        ok = p->btn[i] < 14u;
+        ok = p->btn[i] < PANEL_NBTN;
     for (i = 0; ok && i < NE; i++)
-        ok = p->enc[i] < 7u && (p->dir[i] == 1 || p->dir[i] == -1);
+        ok = p->enc[i] < PANEL_NENC && (p->dir[i] == 1 || p->dir[i] == -1);
     return (int)ok;
 }
 
@@ -68,7 +92,7 @@ static void panel_setup(void)
             if (fm1_ms - t0 > SETUP_IDLE_MS)
                 goto timeout;
         }
-        for (id = 0; id < 14u; id++)
+        for (id = 0; id < PANEL_NBTN; id++)
             if (((p & ~used) >> id) & 1u)
                 break;
         panel.btn[i] = (uint8_t)id;
@@ -80,17 +104,17 @@ static void panel_setup(void)
         int32_t st = 0;
         draw_text_box(0, 80, 240, &FONT_S, "TURN RIGHT", C_GRAY, 1);
         draw_text_box(0, 100, 240, &FONT_L, E_NAME[i], C_WHITE, 1);
-        for (e = 0; e < 7u; e++)
+        for (e = 0; e < PANEL_NENC; e++)
             fm1_enc_take(e);
         t0 = fm1_ms;
         for (;;) {
             fm1_wdt_feed();
             if (fm1_ms - t0 > SETUP_IDLE_MS)
                 goto timeout;
-            for (e = 0; e < 7u; e++)
+            for (e = 0; e < PANEL_NENC; e++)
                 if (!((used >> e) & 1u) && (st = fm1_enc_take(e)) != 0)
                     break;
-            if (e < 7u)
+            if (e < PANEL_NENC)
                 break;
         }
         panel.enc[i] = (uint8_t)e;

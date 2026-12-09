@@ -1,0 +1,64 @@
+# SMK-37, the faders and K5..K8. K5..K8 are the macros (EYES BITE NERVES ROOM) on any page. The faders follow
+# the open page: its four knobs; on a page without four plain settings (the macros, the mixer...), or with
+# FADER BANK, the mix (the voices, the drums, the bass, the walls). A fader takes over only once it passes where
+# the sound is: nothing jumps, not at power-on, not on another page, not after a knob moved the same thing.
+wait 400
+# the macros' page (the start): the faders are the mix. Where it stands at power-on: read, nothing set
+fader 1 0
+expect armed1 0
+fader 1 10
+expect armed1 0
+expect par26 >10
+# (the mixer's drawer shows where the sound is, while it isn't there yet)
+expect page 8
+shot 00_meet_it.png
+fader 1 127
+expect armed1 1
+expect par26 100
+expect panel 1
+shot 01_mix.png
+# the levels have an audio taper: half way, a quarter of the gain
+fader 1 64
+expect par26 25
+fader 1 30
+expect par26 6
+# K5 (the host's K1): EYES, wherever you are; the page stays
+expect par70 50
+spin K1 8
+expect par70 58
+expect page 8
+# K8: ROOM, and the room shows it while nothing rings out: the walls out, the blob smaller in it
+expect room 62
+spin K4 50
+expect room 92
+spin K4 -50
+expect room 62
+# the filter's page: the faders are its knobs (cutoff first); the knobs are still the macros
+wait 3500
+tap EDIT
+expect page 1
+fader 0 0
+fader 0 127
+expect armed0 1
+expect par4 >90
+expect touched 0
+shot 02_eyes_page.png
+spin K2 4
+expect par71 54
+expect page 1
+# (the four macro dials over the drawer a moment, BITE lit)
+shot 03_macro_strip.png
+# fader 2 was the drums: on this page it is the resonance, so it must meet it first
+fader 1 31
+expect armed1 0
+expect par26 6
+# FADER BANK: the faders stay on the mix, whatever the page (the page stays)
+tap FBANK
+expect fbank 1
+fader 1 0
+fader 1 127
+expect armed1 1
+expect par26 100
+expect page 1
+tap FBANK
+expect fbank 0

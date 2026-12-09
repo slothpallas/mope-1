@@ -3,6 +3,7 @@
 | File | What |
 | --- | --- |
 | `mope-VERSION.fwsc` | The firmware package, to install on the FM-1 |
+| `mope-smk37-VERSION.fwsc`, `-elite-`, `-mke-` | For the M-VAVE SMK-37 Pro, Elite and MKE-P37: tried on an Elite (the Pro and MKE-P37 not yet). Read docs/SMK37.md and make its backup first |
 | `MOPE-1.html` | The same firmware in the browser: open it and play |
 
 Install at your own risk. Keep M-VAVE's stock FM-1 V15 ("PC Firmware" at m-vave.com/download) to go back.

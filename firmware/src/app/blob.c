@@ -92,6 +92,9 @@ static float pn(int p)
     }
     return v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v;
 }
+/* the room as it looks: its Size, and ROOM (the macro) on top, so ROOM shows while nothing rings out (its
+ * reverb only shows on a sound): up, the walls go out and the blob is smaller in it; down, they close in */
+static float room_seen(void) { return mm_clampf(pn(P_SIZE) + 0.3f * mac(P_MROOM), 0.0f, 1.0f); }
 static inline float approach(float v, float to, float k) { return v + (to - v) * (k > 1.0f ? 1.0f : k); }
 static inline float lerpf(float a, float b, float t) { return a + (b - a) * t; }
 
@@ -242,7 +245,7 @@ static void draw_drips(void)
 
 static void draw_room(const geo_t *g)
 {
-    const float size = pn(P_SIZE), voidness = mm_clampf((size - 0.82f) / 0.18f, 0.0f, 1.0f);
+    const float size = room_seen(), voidness = mm_clampf((size - 0.82f) / 0.18f, 0.0f, 1.0f);
     const int32_t ab = (int32_t)g->ab;
     const int32_t x0 = (int32_t)(g->rcx - g->bw), x1 = (int32_t)(g->rcx + g->bw);
     const int32_t y0 = (int32_t)(g->vy - g->bh), y1 = (int32_t)(g->vy + g->bh);
@@ -335,23 +338,30 @@ static void draw_room(const geo_t *g)
     }
 }
 
-/* the reverb's waves: ripples on the floor, out to the walls and back (warm on the way back) */
+/* the reverb's waves: ripples on the floor, out to the walls and back (warm on the way back). Pixel rings: 2 x 2
+ * blocks on a 2-pixel grid, unbroken, fading in steps of colour (not thinned out to dust) */
 static void draw_waves(const geo_t *g)
 {
     int i;
     for (i = 0; i < 6; i++) {
-        const float rx = bs.wave[i].r, ry = bs.wave[i].r * 0.2f;
-        float a;
+        const float rx = bs.wave[i].r, ry = bs.wave[i].r * 0.2f, a = bs.wave[i].a;
+        const int back = bs.wave[i].dir < 0.0f;
+        uint8_t c;
+        int32_t lx = -999, ly = -999;
         int k, n;
-        if (!bs.wave[i].on)
+        if (!bs.wave[i].on || a < 0.12f)
             continue;
-        a = bs.wave[i].a;
-        n = (int)(rx * 5.0f) + 12;
+        c = a > 0.55f ? (back ? PC_CORAL : PC_RAIN2) : a > 0.3f ? (back ? PC_EMBER : PC_RAIN) : PC_GRID;
+        n = (int)(rx * 8.0f) + 16;                       /* (enough points: no gaps) */
         for (k = 0; k < n; k++) {
             const float t = (float)k / (float)n;
-            const int32_t x = (int32_t)(g->cx + rx * mm_cosf(t * MM_TWO_PI)), y = (int32_t)(g->floor + ry * mm_sin_turns(t));
-            if (y < (int32_t)g->ab && px_dith4(x, y) + 0.5f < a)
-                px_pset(x, y, bs.wave[i].dir < 0.0f ? PC_CORAL : PC_RAIN2);
+            const int32_t x = (int32_t)(g->cx + rx * mm_cosf(t * MM_TWO_PI)) & ~1,
+                          y = (int32_t)(g->floor + ry * mm_sin_turns(t)) & ~1;
+            if ((x == lx && y == ly) || y + 1 >= (int32_t)g->ab)
+                continue;
+            lx = x;
+            ly = y;
+            px_rect(x, y, 2, 2, c);
         }
     }
 }
@@ -1021,15 +1031,18 @@ static float w3_at(int which, int table, float fp, float t)
     const float v = sy_shape(table, fp, t), m = w3[which].mix;
     return m < 1.0f ? v * m + sy_shape(w3[which].tab[1], fp, t) * (1.0f - m) : v;
 }
+/* Drawn at the panel's own 240 x 240 (px_present calls px_hires for each band): the lines are thin and exact,
+ * not doubled. wave3d only says where; px_hires draws it, front to back, each line hiding what is behind it
+ * (a horizon per column: what is in front already covers everything under its top) */
+static struct {
+    int8_t on, which, table, lit;
+    float x0, y1, depx, depy, amp, fw, ghost;
+    int16_t clip_y1;                                     /* (panel rows: nothing drawn from here down) */
+} w3h;
 static void wave3d(int which, int32_t x0, int32_t x1, int32_t y0, int32_t y1, int table, float pos, float ghost)
 {
     const int32_t w = x1 - x0, h = y1 - y0;
-    const int NX = 56, lit = (int)(mm_clampf(pos, 0.0f, 1.0f) * (float)(W3_N - 1) + 0.5f);
     const float turn = mm_sin_turns(bs.t * 0.07f);
-    const float depx = (float)w * (0.2f + 0.03f * turn), depy = (float)h * 0.42f;
-    const float amp = (float)h * 0.26f, fw = (float)w - depx - 2.0f;
-    int32_t lx[57], ly[57];                              /* (the lit line's points, to draw it again on top) */
-    int z, i;
     if (w3[which].tab[0] != table) {                     /* (another table: from the one shown, in a third of a second) */
         if (w3[which].mix >= 1.0f)                       /* (mid-morph: it goes on from where it came) */
             w3[which].tab[1] = w3[which].tab[0];
@@ -1037,41 +1050,75 @@ static void wave3d(int which, int32_t x0, int32_t x1, int32_t y0, int32_t y1, in
         w3[which].mix = 0.0f;
     }
     w3[which].mix = mm_minf(w3[which].mix + bs.dt * 3.0f, 1.0f);
-    for (z = W3_N - 1; z >= 0; z--) {                    /* back to front */
+    w3h.on = 1;
+    w3h.which = (int8_t)which;
+    w3h.table = (int8_t)table;
+    w3h.lit = (int8_t)(int)(mm_clampf(pos, 0.0f, 1.0f) * (float)(W3_N - 1) + 0.5f);
+    w3h.x0 = (float)x0;
+    w3h.y1 = (float)y1;
+    w3h.depx = (float)w * (0.2f + 0.03f * turn);
+    w3h.depy = (float)h * 0.42f;
+    w3h.amp = (float)h * 0.26f;
+    w3h.fw = (float)w - w3h.depx - 2.0f;
+    w3h.ghost = ghost;
+    w3h.clip_y1 = 2 * PX_H;
+}
+
+static void px_hires(int32_t y0, int32_t rows, uint16_t *cv)
+{
+    int16_t hz[240];                                     /* the horizon: the top of what is drawn in front, per column */
+    int16_t top[240], bot[240];                          /* (the lit line's span, per column: drawn again over all) */
+    const int32_t ye = (y0 + rows < w3h.clip_y1 ? y0 + rows : w3h.clip_y1);
+    const uint16_t bg = px_pal_sw[PC_BG0];
+    int z, X;
+    if (!w3h.on || ye <= y0 || y0 >= (int32_t)(2.0f * w3h.y1) + 4 || y0 + rows < (int32_t)(2.0f * (w3h.y1 - w3h.depy - 2.0f * w3h.amp)) - 4)
+        return;
+    for (X = 0; X < 240; X++) {
+        hz[X] = (int16_t)(2.0f * w3h.y1 + 2.0f);
+        top[X] = 1;
+        bot[X] = 0;
+    }
+    for (z = 0; z < W3_N; z++) {                         /* front to back */
         const float zf = (float)z / (float)(W3_N - 1), k = 1.0f - 0.2f * zf;
-        const float bx = (float)x0 + 1.0f + depx * zf, by = (float)y1 - 1.0f - amp * k - depy * zf;
-        const uint8_t c = z == lit ? PC_SPEC : zf > 0.6f ? PC_WALL : zf > 0.25f ? PC_WALL2 : PC_BLOBM;
-        int32_t px0 = 0, py0 = 0;
-        for (i = 0; i <= NX; i++) {
-            const float t = (float)i / (float)NX;
-            const int32_t x = (int32_t)(bx + t * fw * k), y = (int32_t)(by - w3_at(which, table, zf, t) * amp * k);
-            if (i) {
-                const int32_t nn = x - px0 > 0 ? x - px0 : 1, floor_y = (int32_t)(by + amp * k) + 1;
-                int32_t q, yy;
-                for (q = 0; q <= nn; q++)                /* (under the line, dark: what is behind is hidden) */
-                    for (yy = py0 + (y - py0) * q / nn + 1; yy <= floor_y && yy <= y1; yy++)
-                        px_pset(px0 + q, yy, PC_BG0);
-                px_line(px0, py0, x, y, c);
+        const float bx = 2.0f * (w3h.x0 + 1.0f + w3h.depx * zf), by = 2.0f * (w3h.y1 - 1.0f - w3h.amp * k - w3h.depy * zf);
+        const float len = 2.0f * w3h.fw * k, a2 = 2.0f * w3h.amp * k;
+        const int32_t floor_y = (int32_t)(by + a2) + 2;
+        const uint16_t c = px_pal_sw[z == w3h.lit ? PC_SPEC : zf > 0.6f ? PC_WALL : zf > 0.25f ? PC_WALL2 : PC_BLOBM];
+        const int32_t xa = (int32_t)(bx + 0.5f), xb = (int32_t)(bx + len + 0.5f);
+        int32_t prev = 0;
+        for (X = xa; X <= xb && X < 240; X++) {
+            const float t = ((float)X - bx) / len;
+            const int32_t y = (int32_t)(by - w3_at(w3h.which, w3h.table, zf, t < 0.0f ? 0.0f : t > 1.0f ? 1.0f : t) * a2 + 0.5f);
+            int32_t ya = X == xa ? y : prev < y ? prev + 1 : y, yb = X == xa ? y : prev > y ? prev - 1 : y, r;
+            if (ya > yb) { r = ya; ya = yb; yb = r; }    /* (steep: the column's part of the climb, unbroken) */
+            prev = y;
+            if (X < 0)
+                continue;
+            if (z == w3h.lit) {
+                top[X] = (int16_t)ya;
+                bot[X] = (int16_t)yb;
             }
-            if (z == lit) {
-                lx[i] = x;
-                ly[i] = y;
-            }
-            px0 = x;
-            py0 = y;
+            for (r = ya; r < hz[X] && r < floor_y; r++)  /* the line, then dark under it: what is behind, hidden */
+                if (r >= y0 && r < ye)
+                    cv[(r - y0) * 240 + X] = r <= yb ? c : bg;
+            if (ya < hz[X])
+                hz[X] = (int16_t)ya;
         }
     }
-    for (i = 1; i <= NX; i++) {                          /* the lit line again, over the ones in front: whole, bold */
-        px_line(lx[i - 1], ly[i - 1] - 1, lx[i], ly[i] - 1, PC_BLOB2);
-        px_line(lx[i - 1], ly[i - 1], lx[i], ly[i], PC_SPEC);
+    for (X = 0; X < 240; X++) {                          /* the lit line again, over the ones in front: whole, bold */
+        int32_t r;
+        for (r = top[X] - 1; r <= bot[X] + 1; r++)
+            if (r >= y0 && r < ye)
+                cv[(r - y0) * 240 + X] = px_pal_sw[r < top[X] ? PC_BLOB2 : PC_SPEC];
     }
-    if (ghost > 0.05f) {                                 /* its detuned twin, sliding along it */
-        const float zf = (float)lit / (float)(W3_N - 1), k = 1.0f - 0.2f * zf;
-        const float bx = (float)x0 + 1.0f + depx * zf, by = (float)y1 - 1.0f - amp * k - depy * zf;
-        for (i = 0; i <= NX; i += 2) {
-            const float t = (float)i / (float)NX;
-            px_pset((int32_t)(bx + t * fw * k),
-                    (int32_t)(by - w3_at(which, table, zf, t + ghost * 0.1f * mm_sin_turns(bs.t * 0.5f)) * amp * k), PC_GHOST);
+    if (w3h.ghost > 0.05f) {                             /* its detuned twin, sliding along it, dotted */
+        const float zf = (float)w3h.lit / (float)(W3_N - 1), k = 1.0f - 0.2f * zf;
+        const float bx = 2.0f * (w3h.x0 + 1.0f + w3h.depx * zf), by = 2.0f * (w3h.y1 - 1.0f - w3h.amp * k - w3h.depy * zf);
+        const float len = 2.0f * w3h.fw * k, sh = w3h.ghost * 0.1f * mm_sin_turns(bs.t * 0.5f);
+        for (X = (int)(bx + 0.5f); X <= (int)(bx + len) && X < 240; X += 3) {
+            const int32_t y = (int32_t)(by - w3_at(w3h.which, w3h.table, zf, ((float)X - bx) / len + sh) * 2.0f * w3h.amp * k + 0.5f);
+            if (X >= 0 && y >= y0 && y < ye)
+                cv[(y - y0) * 240 + X] = px_pal_sw[PC_GHOST];
         }
     }
 }
@@ -1737,16 +1784,15 @@ static void schem_mumble(const drawer_t *p)              /* its peak, where it i
                     (((sy_tel.drums_on ? sy_tel.step : (int)(beats * 4.0f)) & 7) == i) ? PC_SPEC : PC_WALL2);
 }
 
-static void schem_macro(const drawer_t *p)               /* the macros: four dials, the middle the sound as it is made */
+/* the four macro dials, centred on row cy; dial `lit` (0..3, -1 none) is the one being turned */
+static void macro_dials(int32_t cy, int lit_k)
 {
     static const int8_t KP[4] = {P_MEYES, P_MBITE, P_MNERVE, P_MROOM};   /* (one quiet colour, the drawer's: the blob shows what they do) */
-    const uint32_t since = plat_ms() - ui.focus_t;
-    const int32_t cy = (p->gy0 + p->gy1) / 2 + 2;
     int k, j;
     for (k = 0; k < 4; k++) {
         const int32_t cx = 14 + k * 30;
         const float v = mac(KP[k]), a = 0.375f * v;      /* (-1 .. 1: three quarters of a turn, the middle up) */
-        const int hot = ui.touched == k && since < 1500u;
+        const int hot = lit_k == k;
         for (j = 0; j <= 40; j++) {                      /* the ring, two thick, lit from the middle to where it is */
             const float u = -1.0f + (float)j / 20.0f, t = 0.375f * u;
             const int lit = v >= 0.0f ? (u >= 0.0f && u <= v + 0.02f) : (u <= 0.0f && u >= v - 0.02f);
@@ -1762,6 +1808,25 @@ static void schem_macro(const drawer_t *p)               /* the macros: four dia
         px_rect(cx - 1, cy - 1, 2, 2, hot ? PC_WHITE : PC_BLOB2);
     }
 }
+
+static void schem_macro(const drawer_t *p)               /* the macros: four dials, the middle the sound as it is made */
+{
+    macro_dials((p->gy0 + p->gy1) / 2 + 2, plat_ms() - ui.focus_t < 1500u ? ui.touched : -1);
+}
+
+#if BOARD_SMK37
+/* the SMK-37's K5..K8 turn the macros over any page: while one turns, the four dials in a strip at the bottom,
+ * over the drawer, that one lit (the macros' own drawer open: it shows them already) */
+static void draw_macro_strip(void)
+{
+    if (!ui.mac_t || plat_ms() - ui.mac_t >= 1500u || (ui.panel && ui.page == PG_MACRO))
+        return;
+    px_rect(0, PX_H - 24, PX_W, 24, PC_BG0);
+    px_rect(0, PX_H - 25, PX_W, 1, PC_GRID);
+    w3h.clip_y1 = 2 * (PX_H - 25);                       /* (the wavetable's lines, drawn later at full size: above it) */
+    macro_dials(PX_H - 11, ui.mac_k);
+}
+#endif
 
 static void schem_setup(const drawer_t *p)               /* the glide: a note sliding to the next */
 {
@@ -1903,14 +1968,7 @@ static void draw_panel(const geo_t *g)
     const int32_t tall = (int32_t)(bs.panel_h - (float)PANEL_H + 0.5f) - (has_dock(ui.page) ? DOCK_H : 0);   /* (the extra height: under the picture; the dock under the knobs) */
     if (p.y0 >= PX_H)
         return;
-    {   /* dark glass: three pixels in four go dark, the fourth keeps a darker shade of what is behind */
-        int32_t x, y;
-        for (y = p.y0 < 0 ? 0 : p.y0; y < PX_H; y++)
-            for (x = 0; x < PX_W; x++) {
-                uint8_t *q = &px_fb[y * PX_W + x];
-                *q = ((x ^ y) & 1) || (y & 2) ? PC_PANEL : GLASS[*q < PC_N ? *q : 0];
-            }
-    }
+    px_rect(0, p.y0 < 0 ? 0 : p.y0, PX_W, PX_H - (p.y0 < 0 ? 0 : p.y0), PC_PANEL);   /* (plain dark: nothing across it) */
     px_rect(0, p.y0, PX_W, 1, PC_GRID);
     if (preset_card()) {
         draw_preset_card(p.y0);
@@ -2083,6 +2141,21 @@ static void draw_caption(void)
         px_text(cx - w / 2 + n * 10 + 2, 8, "BPM", sy_tel.ext_bpm ? PC_TEAR : PC_DIM);
         return;
     }
+#if BOARD_SMK37
+    if (ui.vol_t && now - ui.vol_t < 1500u) {            /* the SMK-37's volume knob (no pot to look at): a bar */
+        const int32_t lv = (int32_t)plat_master(), bw = maxw - px_text_w("VOLUME") - 10;
+        const int32_t bx = cx - (px_text_w("VOLUME") + 6 + bw) / 2 + px_text_w("VOLUME") + 6;
+        cap_band(x0, 11);
+        if (lv <= 0) {
+            px_text(cx - px_text_w("SILENT.") / 2, 3, "SILENT.", PC_WHITE);
+            return;
+        }
+        px_text(bx - 6 - px_text_w("VOLUME"), 3, "VOLUME", PC_DIM);
+        px_rect(bx, 4, bw, 4, PC_GRID);
+        px_rect(bx, 4, (bw * (lv > 4096 ? 4096 : lv) + 2048) / 4096, 4, PC_WHITE);
+        return;
+    }
+#endif
     if (!ui.cap[0] || (int32_t)(ui.cap_until - now) <= 0)
         return;
     if (px_text_w(ui.cap) <= maxw) {
@@ -2222,7 +2295,7 @@ static void animate(const geo_t *g)
     /* waves: out to the walls (they flare), back, weaker each time (Size: how much comes back) */
     for (i = 0; i < 6; i++)
         if (bs.wave[i].on) {
-            const float wall = g->bw > g->r + 3.0f ? g->bw : g->r + 3.0f, keep = 0.35f + 0.6f * pn(P_SIZE);
+            const float wall = g->bw > g->r + 3.0f ? g->bw : g->r + 3.0f, keep = 0.35f + 0.6f * room_seen();
             bs.wave[i].r += bs.wave[i].dir * dt * 55.0f;
             if (bs.wave[i].dir > 0.0f && bs.wave[i].r >= wall) {
                 bs.wave[i].dir = -1.0f;
@@ -2770,12 +2843,13 @@ static void blob_draw(void)
     geo_t g;
     float sqx = 1.0f, sqy = 1.0f, bobx = 0.0f, boby = 0.0f, pa;
     float lfo_ph;
-    const float size = pn(P_SIZE), lfo = lfo_drawn(0, &lfo_ph);   /* (the first LFO, as drawn: see lfo_drawn) */
+    const float size = room_seen(), lfo = lfo_drawn(0, &lfo_ph);   /* (the first LFO, as drawn: see lfo_drawn) */
     float depth = pn(P_LFODEPTH);
     bs.dt = bs.last_ms ? (float)(now - bs.last_ms) * 0.001f : 0.033f;
     if (bs.dt > 0.1f)
         bs.dt = 0.1f;
     bs.last_ms = now;
+    w3h.on = 0;
     if (ui.panel && ui.page == PG_SETUP) {               /* (the settings: no room, no blob) */
         draw_settings();                                 /* (no captions here: the list says it all) */
         px_present();
@@ -2961,6 +3035,9 @@ static void blob_draw(void)
     draw_idle_macros();
     draw_panel(&g);
     draw_punch_knobs(&g);
+#if BOARD_SMK37
+    draw_macro_strip();
+#endif
     draw_xp();
     draw_caption();
     px_present();

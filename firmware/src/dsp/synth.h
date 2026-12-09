@@ -163,6 +163,9 @@ void sy_loop_swap(int out, int in, int bars);
 /* MUTES (live, not saved): a bit each, the drums, the bass, the loop */
 enum { SY_MUTE_DRUMS = 1, SY_MUTE_BASS = 2, SY_MUTE_LOOP = 4 };
 void sy_mute(int mask);
+#if BOARD_SMK37
+void sy_hit(int track, int vel);                    /* a drum by hand (SY_TR_KICK .. SY_TR_PERC), velocity 1..127 */
+#endif
 const sy_ev_t *sy_loop_events(int *n);              /* for the screen: read-only, may change under you */             /* the notes it is cycling, low to high (for the screen) */
 int sy_arp_note(int held_n, int seq);               /* the note it plays at step seq over held_n notes (-1: a rest; STAB: the lowest) */
 void sy_panic(void);

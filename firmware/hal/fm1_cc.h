@@ -8,3 +8,16 @@
 #pragma once
 
 #define FM1_INLINE static inline __attribute__((always_inline))
+
+/* Target board: 0 = FM-1 (default), 1 = M-VAVE SMK-37 (same AC791N, SPL and update loader; another panel).
+ * tools/build.py sets it from BOARD=smk37. Board layer from genkigenki's SMK-37 port of Felucca
+ * (https://github.com/genkigenki/fm1-to-smk37). */
+#ifndef BOARD_SMK37
+#define BOARD_SMK37 0
+#endif
+/* SMK_MODEL: the model name the SMK build reports (its identity, its update loader's): the SMK-37 Pro, SMK-37
+ * Elite and MKE-P37 are one keyboard under three names, and the stock updater takes only a unit's own model's
+ * package. build.py sets it from MODEL=pro / elite / mke. */
+#if BOARD_SMK37 && !defined(SMK_MODEL)
+#define SMK_MODEL "SMK-37 Pro"
+#endif

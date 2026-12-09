@@ -6,5 +6,11 @@
   ],
   "play": "https://slothpallas.github.io/mope-1/play/",
   "image": "docs/card.png",
-  "color": "#6fa3b8"
+  "color": "#6fa3b8",
+  "devices": [
+    "m-vave-fm-1",
+    "m-vave-smk-37-pro",
+    "m-vave-smk-37-elite",
+    "m-vave-mke-p37"
+  ]
 }

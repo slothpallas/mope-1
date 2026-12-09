@@ -171,6 +171,26 @@ jobs:
             build/mope.dis
             build/mope.sym
 
+      - name: Build the SMK-37 packages (Pro, Elite, MKE-P37; after the FM-1's, which the tests used)
+        env:
+          RELEASE: ${{ needs.version.outputs.release }}
+        run: |
+          mkdir -p build/smk37
+          for m in pro elite mke; do
+            if [ -n "$RELEASE" ]; then python3 tools/build.py --board smk37 --model $m --release "$RELEASE"
+            else python3 tools/build.py --board smk37 --model $m; fi
+            s=mope-smk37; [ $m = pro ] || s=$s-$m
+            cp build/$s*.fwsc build/smk37/
+            cp build/mope.bin build/smk37/$s.bin; cp build/mope.sym build/smk37/$s.sym; cp build/mope.dis build/smk37/$s.dis
+          done
+          ls -l build/smk37
+
+      - name: Keep the SMK-37 packages with the run
+        uses: actions/upload-artifact@v7
+        with:
+          name: mope-smk37-firmware
+          path: build/smk37/
+
   pages:
     name: Publish the web app (and its installer's firmware) to GitHub Pages
     # main: the latest release's firmware goes beside the page; on a release, this run's, once it's out
@@ -210,8 +230,8 @@ jobs:
                   --jq '.[] | select(.isDraft | not) | .tagName' | grep -E '^v[0-9]+\.[0-9]+' | sort -V | tail -1)
           if [ -z "$tag" ]; then echo "no release yet: the installer offers a file chooser only"; exit 0; fi
           mkdir -p site/firmware
-          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern 'mope-*.fwsc' --dir site/firmware
-          file=$(cd site/firmware && ls mope-*.fwsc | head -1)
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern 'mope-[0-9]*.fwsc' --dir site/firmware
+          file=$(cd site/firmware && ls mope-[0-9]*.fwsc | head -1)   # (the FM-1's: the SMK-37's are by file)
           python3 - "$tag" "$file" <<'PY'
           import json, sys
           sys.path.insert(0, "tools")
@@ -254,4 +274,5 @@ jobs:
             awk -v v="$VER" '$0 == "## " v {f = 1; next} /^## / {f = 0} f' CHANGELOG.md | sed '/./,$!d'
             echo; sed "s/VERSION/$VER/g" .github/release-notes.md; } > notes.md
           gh release create "v$VER" --target "$GITHUB_SHA" --title "MOPE-1 $VER (beta)" --notes-file notes.md \
-            --prerelease dist/mope-firmware/mope-"$VER".fwsc dist/MOPE-1-web/MOPE-1.html
+            --prerelease dist/mope-firmware/mope-"$VER".fwsc dist/mope-smk37-firmware/mope-smk37*-"$VER".fwsc \
+            dist/MOPE-1-web/MOPE-1.html

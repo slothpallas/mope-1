@@ -235,8 +235,10 @@ static void px_text_c(int32_t cx, int32_t y, const char *s, uint8_t c, uint8_t o
     px_text_o(cx - px_text_w(s) / 2, y, s, c, o);
 }
 
-/* to the panel: 16 rows of pixels at a time, doubled into gfx.c's canvas (240 x 32), one blit each */
+/* to the panel: 16 rows of pixels at a time, doubled into gfx.c's canvas (240 x 32), one blit each; then
+ * what needs the panel's own pixels (blob.c: the wavetables' lines) drawn into each band at 240 x 240 */
 #define PX_BAND 16
+static void px_hires(int32_t y0, int32_t rows, uint16_t *cv);
 static void px_present(void)
 {
     int32_t b, y, x;
@@ -254,6 +256,7 @@ static void px_present(void)
             }
             o += 480;
         }
+        px_hires(2 * b, 2 * rows, cv_px);
         lcd_blit(0, (uint32_t)(2 * b), 240, (uint32_t)(2 * rows), cv_px);
     }
 }
